@@ -1,4 +1,5 @@
 "use client";
+import type { Kit } from "@/lib/offlineTraining";
 import { useEffect, useState } from "react";
 import { Search, Star } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -22,7 +23,7 @@ const equipment = [
   "other",
 ];
 
-export function useExerciseSearch(refreshKey = 0, compact = false, initialMuscle = "") {
+export function useExerciseSearch(refreshKey = 0, compact = false, initialMuscle = "", kit?: Kit) {
   const t = useT();
   const [query, setQuery] = useState("");
   const [muscle, setMuscle] = useState(initialMuscle);
@@ -39,6 +40,11 @@ export function useExerciseSearch(refreshKey = 0, compact = false, initialMuscle
   const [starError, setStarError] = useState(false);
   const [revision, setRevision] = useState(0);
   useEffect(() => {
+    if (kit) {
+      setFavorites(kit.favorites);
+      setStarError(false);
+      return;
+    }
     const controller = new AbortController();
     createClient()
       .from("exercise_favorites")
@@ -50,7 +56,7 @@ export function useExerciseSearch(refreshKey = 0, compact = false, initialMuscle
         setFavorites(data?.map((row) => row.exercise_id) ?? null);
       });
     return () => controller.abort();
-  }, [retry, refreshKey]);
+  }, [retry, refreshKey, kit]);
   async function toggle(id: string, marked: boolean) {
     setPending((list) => [...list, id]);
     const table = createClient().from("exercise_favorites");
@@ -70,6 +76,7 @@ export function useExerciseSearch(refreshKey = 0, compact = false, initialMuscle
     }
   }
   function favoriteButton(ex: Exercise) {
+    if (kit) return null;
     const marked = favorites?.includes(ex.id) ?? false;
     return (
       <button
@@ -88,6 +95,28 @@ export function useExerciseSearch(refreshKey = 0, compact = false, initialMuscle
     );
   }
   useEffect(() => {
+    if (kit) {
+      const ids =
+        scope === "recent"
+          ? Object.keys(kit.previous)
+          : scope === "favorites"
+            ? kit.favorites
+            : null;
+      const terms = expandSearchTerms(query).map((s) => s.toLowerCase());
+      const matches = kit.exercises.filter(
+        (ex) =>
+          (!ids || ids.includes(ex.id)) &&
+          (!muscle || ex.primary_muscles.includes(muscle)) &&
+          (!gear || gear === ex.equipment) &&
+          (!terms.length || terms.some((term) => ex.name.toLowerCase().includes(term))),
+      );
+      if (ids && scope === "recent") matches.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+      setResults(matches.slice(0, (page + 1) * pageSize));
+      setMore(matches.length > (page + 1) * pageSize);
+      setFailed(false);
+      setLoading(false);
+      return;
+    }
     const controller = new AbortController();
     const supabase = createClient();
     setLoading(true);
@@ -144,7 +173,7 @@ export function useExerciseSearch(refreshKey = 0, compact = false, initialMuscle
       clearTimeout(timeout);
       controller.abort();
     };
-  }, [query, muscle, gear, page, refreshKey, retry, compact, scope, revision]);
+  }, [query, muscle, gear, page, refreshKey, retry, compact, scope, revision, kit]);
   const filtered = !!(query || gear || muscle);
   const filters = (
     <div className="space-y-2">

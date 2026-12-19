@@ -1,7 +1,7 @@
 // Cache only public assets. A navigation must always check the current session.
-const STATIC_CACHE = "gymapp-static-v2";
+const STATIC_CACHE = "gymapp-static-v3";
 self.addEventListener("install", (event) => {
-  event.waitUntil(self.skipWaiting());
+  event.waitUntil(prepareShell("install").then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (event) => {
@@ -78,8 +78,28 @@ self.addEventListener("fetch", (event) => {
     url.pathname === "/manifest.webmanifest"
   ) {
     event.respondWith(publicAsset(request));
-  } else if (request.mode === "navigate" && !/^\/(api|auth)(\/|$)/.test(url.pathname)) {
-    event.respondWith(fetch(request).catch(offline));
+  } else if (request.mode === "navigate" && url.pathname === "/offline") {
+    event.respondWith(
+      caches
+        .match("/offline", { cacheName: STATIC_CACHE, ignoreVary: true })
+        .then((hit) => hit || fetch(request))
+        .catch(offline),
+    );
+  } else if (
+    request.mode === "navigate" &&
+    !/^\/(api|auth|login|forgot|register|reset)(\/|$)/.test(url.pathname)
+  ) {
+    event.respondWith(
+      fetch(request).catch(async () => {
+        if (!(await caches.match("/offline", { cacheName: STATIC_CACHE, ignoreVary: true })))
+          return offline();
+        const session = url.pathname.match(/^\/workout\/([a-z0-9-]+)$/i)?.[1];
+        return Response.redirect(
+          url.origin + "/offline" + (session ? "?resume=" + session : ""),
+          302,
+        );
+      }),
+    );
   }
 });
 
@@ -115,3 +135,111 @@ self.addEventListener("notificationclick", (event) => {
     }),
   );
 });
+
+// Only the anonymous, static training shell may be used for offline navigation.
+// Commit its HTML last, so an interrupted update leaves the last working build.
+let preparing;
+function prepareShell(version) {
+  return (preparing ??= (async () => {
+    const cache = await caches.open(STATIC_CACHE);
+    const previous = await cache.match("/offline", { ignoreVary: true });
+    if (previous?.headers.get("X-Gym-Build") === version) return;
+    const response = await fetch("/offline", {
+      credentials: "omit",
+      cache: "no-store",
+      redirect: "error",
+    });
+    if (!response.ok || !response.headers.get("content-type")?.includes("text/html"))
+      throw Error("Offline shell");
+    const html = await response.text();
+    if (!html.includes('id="training-shell"')) throw Error("Unexpected training page");
+    const urls = [
+      ...new Set(
+        Array.from(html.matchAll(/(?:src|href)="(\/_next\/static\/[^"]+)"/g), (m) =>
+          m[1].replaceAll("&amp;", "&"),
+        ),
+      ),
+    ];
+    if (!urls.some((url) => url.includes(".js"))) throw Error("No resources");
+    await Promise.all(
+      urls.map(async (path) => {
+        if (await cache.match(path, { ignoreVary: true })) return;
+        const asset = await fetch(path, { credentials: "omit", redirect: "error" });
+        if (!asset.ok || asset.headers.get("content-type")?.includes("text/html"))
+          throw Error("Training asset");
+        await cache.put(path, asset);
+      }),
+    );
+    await cache.put(
+      "/offline",
+      new Response(html, {
+        headers: { "Content-Type": "text/html; charset=utf-8", "X-Gym-Build": version },
+      }),
+    );
+  })().finally(() => {
+    preparing = null;
+  }));
+}
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "prepare-training") {
+    event.waitUntil(
+      prepareShell(event.data.version).then(
+        () => event.ports[0]?.postMessage(true),
+        () => event.ports[0]?.postMessage(false),
+      ),
+    );
+  }
+});
+self.addEventListener("sync", (event) => {
+  if (event.tag === "gym-training") event.waitUntil(sendPending());
+});
+async function sendPending() {
+  const db = await new Promise((resolve, reject) => {
+    const req = indexedDB.open("gym-training", 1);
+    req.onupgradeneeded = () => req.transaction.abort();
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  try {
+    const jobs = await new Promise((resolve, reject) => {
+      const req = db.transaction("queue").objectStore("queue").getAll();
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    const session = await fetch("/api/training/sync", { cache: "no-store", redirect: "error" });
+    if (!session.ok) throw Error("Account unavailable");
+    const { owner } = await session.json();
+    if (!owner) return;
+    let incomplete = false;
+    for (const job of jobs.sort((a, b) => a.finished.localeCompare(b.finished))) {
+      if (job.owner !== owner || job.problem === 409) continue;
+      // The endpoint requires the signed-in user and checks ownership on every request.
+      const res = await fetch("/api/training/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Gym-Sync": "1" },
+        redirect: "error",
+        body: JSON.stringify(job),
+      });
+      if (!res.ok) {
+        if (res.status >= 500) incomplete = true;
+        continue;
+      }
+      if ((await res.json()).receipt !== job.receipt) throw Error("Unconfirmed training");
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction("queue", "readwrite"),
+          store = tx.objectStore("queue");
+        const req = store.get(job.sessionId);
+        req.onsuccess = () => {
+          if (req.result?.receipt === job.receipt) store.delete(job.sessionId);
+        };
+        tx.oncomplete = resolve;
+        tx.onabort = () => reject(tx.error);
+      });
+      for (const client of await self.clients.matchAll({ type: "window" }))
+        client.postMessage({ type: "training-synced" });
+    }
+    if (incomplete) throw Error("Retry training");
+  } finally {
+    db.close();
+  }
+}

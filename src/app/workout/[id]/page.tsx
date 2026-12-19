@@ -184,6 +184,7 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
         // Revalidation may switch to editing before the redirect to the summary.
         // Never save the pre-completion form as a new edit draft.
         key={session.id + (session.completed_at ? "-edit" : "-active")}
+        owner={user!.id}
         sessionId={session.id}
         editing={Boolean(session.completed_at)}
         initialDuration={session.duration_seconds ?? 0}

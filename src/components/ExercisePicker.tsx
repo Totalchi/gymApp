@@ -1,5 +1,6 @@
 "use client";
 
+import type { Kit } from "@/lib/offlineTraining";
 import { setPresets } from "@/lib/setEntry";
 import { Dumbbell, Plus, Check } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -16,6 +17,7 @@ export function ExercisePicker({
   onClose,
   onPick,
   quickPick = false,
+  kit,
 }: {
   dayId?: string;
   routineId?: string;
@@ -23,8 +25,9 @@ export function ExercisePicker({
   /** Indien gegeven: kies een oefening (i.p.v. direct aan een dag toevoegen). */
   onPick?: (exercise: Exercise) => void;
   quickPick?: boolean;
+  kit?: Kit;
 }) {
-  const { filters, results, footer, favoriteButton } = useExerciseSearch(0, true);
+  const { filters, results, footer, favoriteButton } = useExerciseSearch(0, true, "", kit);
   const [added, setAdded] = useState<Set<string>>(new Set());
   const t = useT();
   const en = useLang() === "en";

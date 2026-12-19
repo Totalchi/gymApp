@@ -1,6 +1,7 @@
 import { Activity, PersonStanding, GraduationCap, FolderPlus } from "lucide-react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
+import { OfflineAccess } from "@/components/OfflineAccess";
 import { Header } from "@/components/Header";
 import { redirect } from "next/navigation";
 import { WeightArt } from "@/components/WeightArt";
@@ -292,6 +293,7 @@ export default async function DashboardPage() {
           {t(greetKey)}
           {firstName && ", " + firstName}
         </h1>
+        <OfflineAccess />
         <div className="grid gap-4 md:grid-cols-[1.4fr_1fr]">
           <section className="training-hero">
             <WeightArt />

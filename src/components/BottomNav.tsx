@@ -25,6 +25,7 @@ export function BottomNav() {
   // Verberg de tab-bar op publieke routes en tijdens een actieve workout.
   if (
     pathname === "/" ||
+    pathname === "/offline" ||
     pathname === "/forgot" ||
     pathname === "/reset" ||
     pathname.startsWith("/login") ||

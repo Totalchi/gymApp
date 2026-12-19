@@ -164,3 +164,14 @@ Kracht toont het beste geschatte 1RM per dag. Alle drie de weergaven gebruiken e
 2. Open een training met meerdere oefeningen. Pas de eerste set aan, vink die af en herlaad de pagina. Controleer de set en de resterende rusttijd.
 3. Probeer op een testaccount op te slaan met een onderbroken verbinding. Herstel de verbinding, probeer opnieuw en controleer dat alleen de aangevinkte sets in het overzicht staan.
 4. Bewerk een afgewerkte training via Historie. Controleer dat de oorspronkelijke duur behouden blijft en dat een tweede account met toegang tot de feed eigen statistieken houdt.
+
+### Offline trainen
+
+Pas na 0028 ook [0029_offline_training.sql](supabase/migrations/0029_offline_training.sql) toe vóór het publiceren van deze versie. De nieuwe functie gebruikt de bestaande opslagfunctie en bewaart de ontvangstbevestiging in dezelfde transactie. Een herhaalde verzending met dezelfde bevestiging maakt geen nieuwe sessie aan. Bij een afwijkende bevestiging blijft de lokale kopie beschikbaar.
+
+Open **Vandaag** met internet op het toestel waarop je gaat trainen. Wacht tot **Klaar voor offline trainen** verschijnt. Hier kun je ook handmatig vernieuwen. Gebruik op iOS de geïnstalleerde webapp als je daarin wilt trainen. Een apart browservenster kan andere opslag gebruiken.
+
+- Je kunt een vrije training of een opgeslagen trainingsdag starten. Oefeningsnamen, tekstinstructies, favorieten, schema's en de laatste werksets uit maximaal 30 recente trainingen staan lokaal. Foto's en het wijzigen van schema's vereisen internet.
+- De app bewaart lopende sets en timers op je toestel. Afgeronde trainingen gaan naar IndexedDB. De app probeert de verzending opnieuw bij het openen, bij het hervatten, wanneer de verbinding terugkomt en elke 30 seconden zolang de app zichtbaar is. Waar beschikbaar gebruikt de browser ook Background Sync.
+- Open de app opnieuw met hetzelfde account als je toestel de app heeft afgesloten. Wis geen websitegegevens zolang trainingen nog niet gesynchroniseerd zijn. Lokale opslag blijft op dit apparaat staan en is bedoeld voor een persoonlijk toestel.
+- De service worker bewaart alleen de openbare trainingspagina en statische bestanden in Cache Storage. De server controleert de ingelogde gebruiker bij iedere upload. Automatisch opgeslagen concepten kunnen een afgeronde sessie niet opnieuw openen.

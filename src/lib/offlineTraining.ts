@@ -1,0 +1,133 @@
+import type { Exercise, SetType } from "./types";
+import type { LoggerInitialGroup } from "../components/WorkoutLogger";
+import { validPerformedSet } from "./training";
+import { SET_TYPES } from "./types";
+import { parseRestToSeconds } from "./rest";
+
+export type Previous = { weight: number | null; reps: number | null };
+export type Plan = {
+  id: string;
+  routineId: string;
+  routine: string;
+  name: string;
+  weekday: number | null;
+  entries: {
+    exercise_id: string;
+    position: number;
+    sets: number;
+    warmup_sets: number;
+    reps: number | null;
+    reps_max: number | null;
+    rest: string | null;
+    weight: number | null;
+    one_rep_max: number | null;
+    rir: number | null;
+    superset_group: number | null;
+    notes?: string;
+    unilateral: boolean;
+  }[];
+};
+export type Kit = {
+  owner: string;
+  exercises: Exercise[];
+  favorites: string[];
+  plans: Plan[];
+  previous: Record<string, Previous[]>;
+  updated: number;
+  lang: "nl" | "en";
+  unit: "kg" | "lb";
+};
+export type Session = {
+  owner: string;
+  sessionId: string;
+  dayName: string;
+  performedAt: string;
+  dayId?: string;
+  routineId?: string;
+  local: boolean;
+};
+export type Opening = Session & { initialGroups: LoggerInitialGroup[]; initialNotes: string };
+export type Job = Session & {
+  receipt: string;
+  finished: string;
+  seconds: number;
+  notes: string;
+  sets: {
+    exercise_id: string;
+    exercise_name: string;
+    set_number: number;
+    weight: number | null;
+    reps: number | null;
+    rir: number | null;
+    one_rep_max: number | null;
+    set_type: SetType;
+    position: number;
+    unilateral: boolean;
+    completed: boolean;
+  }[];
+};
+export function validJob(job: Job) {
+  return (
+    !!job &&
+    typeof job.local === "boolean" &&
+    typeof job.dayName === "string" &&
+    typeof job.notes === "string" &&
+    typeof job.sessionId === "string" &&
+    typeof job.receipt === "string" &&
+    Number.isFinite(Date.parse(job.performedAt)) &&
+    Number.isFinite(Date.parse(job.finished)) &&
+    Number.isSafeInteger(job.seconds) &&
+    job.seconds >= 0 &&
+    job.seconds <= 2147483647 &&
+    Array.isArray(job.sets) &&
+    job.sets.length > 0 &&
+    job.sets.every(
+      (s) =>
+        s &&
+        s.completed === true &&
+        typeof s.exercise_id === "string" &&
+        !!s.exercise_id &&
+        typeof s.exercise_name === "string" &&
+        Number.isInteger(s.set_number) &&
+        s.set_number > 0 &&
+        Number.isInteger(s.position) &&
+        s.position >= 0 &&
+        SET_TYPES.includes(s.set_type) &&
+        typeof s.unilateral === "boolean" &&
+        validPerformedSet(s),
+    )
+  );
+}
+export function planGroups(kit: Kit, plan: Plan): LoggerInitialGroup[] {
+  return plan.entries.map((p) => {
+    const ex = kit.exercises.find((e) => e.id === p.exercise_id);
+    const previous = Object.hasOwn(kit.previous, p.exercise_id) ? kit.previous[p.exercise_id] : [];
+    const first = previous[0]?.weight ?? p.weight;
+    const warmups = p.warmup_sets ?? 0;
+    return {
+      exerciseId: p.exercise_id,
+      name: ex?.name ?? p.exercise_id,
+      image: null,
+      restSeconds: parseRestToSeconds(p.rest),
+      superset: p.superset_group || null,
+      previous,
+      unilateral: p.unilateral,
+      instruction: p.notes ?? undefined,
+      repTarget: p.reps
+        ? String(p.reps) + (p.reps_max && p.reps_max !== p.reps ? "-" + p.reps_max : "")
+        : null,
+      sets: Array.from({ length: Math.max(1, p.sets ?? 1) + warmups }, (_, i) => {
+        const warm = i < warmups,
+          prev = previous[i - warmups];
+        return {
+          setType: warm ? "warmup" : "normal",
+          completed: false,
+          weight: warm ? (first ? Math.round(first) / 2 : null) : (prev?.weight ?? p.weight),
+          reps: warm ? null : (prev?.reps ?? null),
+          oneRm: warm ? null : p.one_rep_max,
+          rir: warm ? null : p.rir,
+        };
+      }),
+    };
+  });
+}

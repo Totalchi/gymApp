@@ -1,6 +1,18 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import {
+  owner as currentOwner,
+  kitForDevice,
+  remember,
+  forget,
+  enqueue,
+  drain,
+  background,
+  queued,
+  upload,
+} from "@/lib/device";
+import type { Job, Kit } from "@/lib/offlineTraining";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -25,7 +37,7 @@ import Link from "next/link";
 import { autosaveWorkout, saveWorkout } from "@/app/workout/actions";
 import { createClient } from "@/lib/supabase/client";
 import { useUnit } from "@/components/UnitProvider";
-import { useT } from "@/components/LangProvider";
+import { useT, useLang } from "@/components/LangProvider";
 import { PlateCalculator } from "@/components/PlateCalculator";
 import { ExercisePicker } from "@/components/ExercisePicker";
 import { ExerciseDetailModal } from "@/components/ExerciseDetailModal";
@@ -102,7 +114,8 @@ function purgeOldDrafts() {
       if (!key?.startsWith("gymapp-workout-draft-")) continue;
       try {
         const at = (JSON.parse(localStorage.getItem(key) ?? "{}") as { at?: number }).at;
-        if (!at || at < cutoff) localStorage.removeItem(key);
+        if ((!at || at < cutoff) && JSON.parse(localStorage.getItem(key) ?? "{}").editing)
+          localStorage.removeItem(key);
       } catch {
         localStorage.removeItem(key);
       }
@@ -118,6 +131,11 @@ function fmtTime(total: number): string {
 
 export function WorkoutLogger({
   sessionId,
+  owner,
+  offlineKit,
+  dayId,
+  routineId,
+  local = false,
   dayName,
   initialGroups,
   initialNotes,
@@ -126,6 +144,11 @@ export function WorkoutLogger({
   performedAt,
 }: {
   sessionId: string;
+  owner: string;
+  offlineKit?: Kit;
+  local?: boolean;
+  dayId?: string;
+  routineId?: string;
   dayName: string;
   initialGroups: LoggerInitialGroup[];
   initialNotes: string;
@@ -133,6 +156,28 @@ export function WorkoutLogger({
   initialDuration: number;
   performedAt: string;
 }) {
+  const en = useLang() === "en";
+  const [disconnected, setDisconnected] = useState(false);
+  const [backup, setBackup] = useState<Kit>();
+  const cached = offlineKit ?? (disconnected ? backup : undefined);
+  useEffect(() => {
+    function status() {
+      setDisconnected(!navigator.onLine);
+      if (!navigator.onLine)
+        void kitForDevice()
+          .then((k) => {
+            if (k?.owner === owner) setBackup(k);
+          })
+          .catch(() => {});
+    }
+    status();
+    window.addEventListener("offline", status);
+    window.addEventListener("online", status);
+    return () => {
+      window.removeEventListener("offline", status);
+      window.removeEventListener("online", status);
+    };
+  }, [owner]);
   const [groups, setGroups] = useState<Group[]>(() =>
     initialGroups.map((g) => ({
       exerciseId: g.exerciseId,
@@ -215,6 +260,10 @@ export function WorkoutLogger({
 
   // Haal de volledige oefening op (foto's + uitleg) en toon de popup.
   async function openDetail(exerciseId: string) {
+    if (cached) {
+      setDetailEx(cached.exercises.find((ex) => ex.id === exerciseId) ?? null);
+      return;
+    }
     const supabase = createClient();
     const { data } = await supabase
       .from("exercises")
@@ -262,6 +311,28 @@ export function WorkoutLogger({
   // Also make previous values available in a free workout, without
   // overwriting any inputs while the request is in flight.
   async function loadPrevious(exerciseId: string, untouched?: SetRow) {
+    if (cached) {
+      const previous = Object.hasOwn(cached.previous, exerciseId)
+        ? cached.previous[exerciseId]
+        : [];
+      // addExercise appends the new row after starting this lookup.
+      await Promise.resolve();
+      setGroups((prev) =>
+        prev.map((g) =>
+          g.exerciseId === exerciseId
+            ? {
+                ...g,
+                previous,
+                sets:
+                  untouched && g.sets[0] === untouched
+                    ? seedUntouched(g.sets, previous[0])
+                    : g.sets,
+              }
+            : g,
+        ),
+      );
+      return;
+    }
     const supabase = createClient();
     const {
       data: { user },
@@ -378,16 +449,59 @@ export function WorkoutLogger({
     return () => clearInterval(id);
   }, [draftKey, editing, startKey]);
 
+  useEffect(() => {
+    if (editing || offlineKit || owner !== currentOwner()) return;
+    void queued()
+      .then((list) => {
+        if (list.some((j) => j.sessionId === sessionId)) {
+          location.replace("/offline");
+          return;
+        }
+        if (!finishing.current)
+          remember({ owner, local, sessionId, dayName, performedAt, initialGroups, initialNotes });
+      })
+      .catch(() => {});
+  }, [
+    editing,
+    offlineKit,
+    owner,
+    local,
+    sessionId,
+    dayName,
+    performedAt,
+    initialGroups,
+    initialNotes,
+  ]);
   function flush() {
+    if (local || !navigator.onLine || currentOwner() !== owner) return;
     if (!dirty.current || saving.current || finishing.current || editing) return;
     const generation = revision.current;
     const snapshot = latest.current;
     setSync("saving");
     saving.current = autosaveWorkout(sessionId, flattenGroups(snapshot.groups), snapshot.notes)
       .then(() => {
-        if (generation !== revision.current) return;
+        if (generation !== revision.current || finishing.current) return;
         dirty.current = false;
         try {
+          // Keep the last confirmed state for a cold offline restart.
+          remember({
+            owner,
+            local,
+            sessionId,
+            dayName,
+            performedAt,
+            initialNotes: snapshot.notes,
+            initialGroups: snapshot.groups.map((g) => ({
+              ...g,
+              sets: g.sets.map((row) => ({
+                ...row,
+                weight: num(row.weight),
+                oneRm: num(row.oneRm),
+                reps: num(row.reps),
+                rir: num(row.rir),
+              })),
+            })),
+          });
           localStorage.removeItem(draftKey);
         } catch {}
         setSync("saved");
@@ -418,8 +532,8 @@ export function WorkoutLogger({
     } catch {
       setLocalError(true);
     }
-    setSync(editing ? "local" : "saving");
-    if (editing) return;
+    setSync(editing || local ? "local" : "saving");
+    if (editing || local) return;
     const id = setTimeout(flush, 1500);
     return () => clearTimeout(id);
     // Session and edit mode are immutable for this keyed logger.
@@ -429,12 +543,15 @@ export function WorkoutLogger({
   useEffect(() => {
     function onVisibility() {
       if (document.visibilityState === "hidden") flush();
+      else if (currentOwner() !== owner) location.reload();
     }
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("online", flush);
+    const retry = setInterval(flush, 30000);
     return () => {
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("online", flush);
+      clearInterval(retry);
       flush();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -738,14 +855,64 @@ export function WorkoutLogger({
     setShowPlates(true);
   }
 
+  const receipt = useRef<string>("");
   async function stopWorkout() {
     if (!valid || !durationOk || finishing.current) return;
     finishing.current = true;
     setPending(true);
     setFailed(false);
     try {
-      await saving.current;
-      await saveWorkout(sessionId, logged, notes, duration ? +duration * 60 : elapsed, editing);
+      const seconds = duration ? +duration * 60 : elapsed;
+      if (editing) {
+        await saveWorkout(sessionId, logged, notes, seconds, true);
+      } else {
+        if (currentOwner() !== owner) throw Error("Account changed");
+        receipt.current ||= crypto.randomUUID();
+        const job: Job = {
+          owner,
+          sessionId,
+          dayId,
+          routineId,
+          dayName,
+          local,
+          performedAt,
+          finished: new Date().toISOString(),
+          receipt: receipt.current,
+          sets: logged,
+          notes,
+          seconds,
+        };
+        // Once finished, the database rejects late autosaves under the same row lock.
+        // Persist before attempting delivery, including on unreliable mobile networks.
+        let stored = false;
+        try {
+          await enqueue(job);
+          stored = true;
+        } catch {
+          if (!navigator.onLine || (await upload(job)) !== 200) throw Error("Unable to save");
+        }
+        dirty.current = false;
+        stopRest();
+        if (stored) {
+          if (navigator.onLine) await drain().catch(() => {});
+          if (
+            currentOwner() !== owner ||
+            !navigator.onLine ||
+            (await queued()).some((j) => j.sessionId === sessionId)
+          ) {
+            void background();
+            location.replace("/offline");
+            return;
+          }
+        }
+        try {
+          forget(owner, sessionId);
+        } catch {}
+        if (offlineKit) {
+          location.replace("/workout/" + sessionId + "/done?finished=1");
+          return;
+        }
+      }
       dirty.current = false;
       stopRest();
       try {
@@ -771,7 +938,14 @@ export function WorkoutLogger({
         <div className="mx-auto flex max-w-3xl items-center gap-2 px-3 py-2">
           <Link
             className="grid size-11 shrink-0 place-items-center rounded-xl bg-surface2"
-            href={editing ? "/history" : "/dashboard"}
+            prefetch={false}
+            onClick={(e) => {
+              if (!editing && (offlineKit || disconnected)) {
+                e.preventDefault();
+                location.assign("/offline");
+              }
+            }}
+            href={editing ? "/history" : offlineKit || disconnected ? "/offline" : "/dashboard"}
             aria-label={t("common.back")}
           >
             <ArrowLeft size={21} />
@@ -783,7 +957,17 @@ export function WorkoutLogger({
               className={`flex items-center gap-1 text-xs ${sync === "retry" ? "text-danger" : "text-muted"}`}
               onClick={flush}
             >
-              {sync === "retry" ? <CloudOff size={15} /> : <Cloud size={15} />} {t("log." + sync)}
+              {disconnected || local ? (
+                <>
+                  <CloudOff size={15} />
+                  {en ? "On device" : "Op dit toestel"}
+                </>
+              ) : (
+                <>
+                  {sync === "retry" ? <CloudOff size={15} /> : <Cloud size={15} />}{" "}
+                  {t("log." + sync)}
+                </>
+              )}
             </button>
           </div>
           <button
@@ -922,7 +1106,7 @@ export function WorkoutLogger({
                   title={t("wk.viewExercise")}
                   className="group relative h-11 w-11 shrink-0 overflow-hidden rounded-lg bg-white ring-1 ring-line transition hover:ring-primary"
                 >
-                  {g.image ? (
+                  {g.image && !cached ? (
                     <>
                       <Image
                         src={g.image}
@@ -1173,6 +1357,13 @@ export function WorkoutLogger({
                 ? t("log.partial")
                 : t("log.all")}
         </p>
+        {disconnected && !editing && (
+          <p className="mb-3 text-sm text-primary">
+            {en
+              ? "Saved on this device. Syncs automatically when back online."
+              : "Je training wordt op dit toestel bewaard en automatisch gesynchroniseerd zodra je weer online bent."}
+          </p>
+        )}
         {!editing && valid && (
           <details className="mb-4 text-sm">
             <summary className="cursor-pointer text-primary">{t("log.durationHint")}</summary>
@@ -1232,10 +1423,15 @@ export function WorkoutLogger({
         />
       )}
       {showAdd && (
-        <ExercisePicker quickPick onPick={addExercise} onClose={() => setShowAdd(false)} />
+        <ExercisePicker
+          kit={cached}
+          quickPick
+          onPick={addExercise}
+          onClose={() => setShowAdd(false)}
+        />
       )}
       {swapIdx !== null && (
-        <ExercisePicker onPick={swapExercise} onClose={() => setSwapIdx(null)} />
+        <ExercisePicker kit={cached} onPick={swapExercise} onClose={() => setSwapIdx(null)} />
       )}
       {detailEx && <ExerciseDetailModal exercise={detailEx} onClose={() => setDetailEx(null)} />}
     </div>
