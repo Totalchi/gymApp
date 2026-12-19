@@ -142,6 +142,14 @@ Pas daarna [0028_exercise_favorites.sql](supabase/migrations/0028_exercise_favor
 
 Op een installatie met 0026 gebruikt de app bij een ontbrekende functie de bestaande tabellen. Dan zijn de afzonderlijke schrijfacties niet atomair en kunnen oude onafgevinkte sets in de database-totalen blijven meetellen. Bewerk een sessie op één toestel tegelijk. Een lokaal concept hoort bij de browser waarin je het invulde. Voor het openen en definitief opslaan van een training is een verbinding nodig.
 
+### Spierkaart, coach en kracht
+
+Open **Voortgang** of kies de snelkoppelingen op het dashboard. De spierkaart op het dashboard opent met de laatste zeven kalenderdagen. Onder Voortgang toont de kaart standaard dertig dagen. Een tik op een spier toont de hoofdspier, het aantal werksets, de trainingsdagen en de oefeningen. Je kunt ook zonder training per spier in de bibliotheek zoeken. Eén set kan in meerdere spiergroepen voorkomen. Sets zonder bekende hoofdspier tellen wel mee in het totaal.
+
+De coach vergelijkt per oefening het hoogste aantal herhalingen op het zwaarste gewicht per sessie. Drie gelijke topsets worden apart getoond. Dat zegt op zichzelf niets over herstel of stagnatie. De persoonlijke referentie gebruikt een lokaal k-nearest-neighbours-model. Het vergelijkt de laatste sessie met drie tot vijf eerdere sessies van dezelfde oefening binnen de geselecteerde periode en maximaal 90 dagen terug. De afstand gebruikt het relatieve gewichtsverschil gedeeld door 5% en het verschil in aantal sets op dat gewicht. Beide waarden mogen hoogstens één bedragen. De uitkomst is het gemiddelde aantal herhalingen in de dichtstbijzijnde sessies. Bij te weinig gegevens of zonder gewicht verschijnt geen schatting. De onderliggende trainingen zijn uitklapbaar. Deze vergelijking gebruikt geen externe AI-dienst.
+
+Kracht toont het beste geschatte 1RM per dag. Alle drie de weergaven gebruiken enkel je eigen aangevinkte werksets uit afgeronde trainingen. De dagen volgen de tijdzone Europe/Brussels.
+
 ### Controle voor een release
 
 1. Draai `npm ci`, `npm run typecheck`, `npm run lint`, `npm test` en `npm run build`.

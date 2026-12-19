@@ -181,7 +181,9 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
   return (
     <div className="fixed inset-0 z-10 flex flex-col bg-canvas">
       <WorkoutLogger
-        key={session.id}
+        // Revalidation may switch to editing before the redirect to the summary.
+        // Never save the pre-completion form as a new edit draft.
+        key={session.id + (session.completed_at ? "-edit" : "-active")}
         sessionId={session.id}
         editing={Boolean(session.completed_at)}
         initialDuration={session.duration_seconds ?? 0}

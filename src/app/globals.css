@@ -532,3 +532,25 @@ main h1 {
     gap: 6px;
   }
 }
+
+/* Training map */
+.anatomy {
+  --anatomy-rest: #3e5674;
+  --anatomy-base: #273951;
+  --anatomy-edge: #101f36;
+  --anatomy-focus: #fbfcff;
+  background: radial-gradient(ellipse at 50% 42%, #23509040, transparent 71%), var(--c-surface);
+}
+.light .anatomy {
+  --anatomy-rest: #b6c6d9;
+  --anatomy-base: #d3deec;
+  --anatomy-edge: #f3f6fa;
+  --anatomy-focus: #112e63;
+}
+.body-part {cursor:pointer;outline:none}
+.body-part[aria-pressed="true"] .muscle-edge,
+.body-part:hover .muscle-edge {
+  stroke:var(--anatomy-focus);
+  stroke-width:1.75;
+}
+.body-part:focus-visible .muscle-edge {stroke:var(--c-warning);stroke-width:3}

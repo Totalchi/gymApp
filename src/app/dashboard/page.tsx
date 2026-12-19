@@ -1,4 +1,4 @@
-import { GraduationCap, FolderPlus } from "lucide-react";
+import { Activity, PersonStanding, GraduationCap, FolderPlus } from "lucide-react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { Header } from "@/components/Header";
@@ -405,6 +405,24 @@ export default async function DashboardPage() {
             href="/templates"
           >
             {t("nav.programs")} →
+          </Link>
+        </div>
+        <div className="mb-3 grid grid-cols-2 gap-3">
+          <Link
+            className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-primary/25 bg-primary/10 px-2 text-sm font-semibold text-primary"
+            href="/progress?view=map&range=7d"
+            prefetch={false}
+          >
+            <PersonStanding size={19} />
+            {lang === "en" ? "Muscle map" : "Spierkaart"}
+          </Link>
+          <Link
+            className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-primary/25 bg-primary/10 px-2 text-sm font-semibold text-primary"
+            href="/progress?view=coach"
+            prefetch={false}
+          >
+            <Activity size={19} />
+            {lang === "en" ? "Training coach" : "Trainingscoach"}
           </Link>
         </div>
         {totalWorkouts > 0 && (

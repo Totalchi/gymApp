@@ -22,10 +22,10 @@ const equipment = [
   "other",
 ];
 
-export function useExerciseSearch(refreshKey = 0, compact = false) {
+export function useExerciseSearch(refreshKey = 0, compact = false, initialMuscle = "") {
   const t = useT();
   const [query, setQuery] = useState("");
-  const [muscle, setMuscle] = useState("");
+  const [muscle, setMuscle] = useState(initialMuscle);
   const [gear, setGear] = useState("");
   const [results, setResults] = useState<Exercise[]>([]);
   const [page, setPage] = useState(0);

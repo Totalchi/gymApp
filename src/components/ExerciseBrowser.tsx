@@ -11,9 +11,15 @@ import { ConfirmButton } from "@/components/ConfirmButton";
 import { useT } from "@/components/LangProvider";
 import { type Exercise } from "@/lib/types";
 
-export function ExerciseBrowser({ refreshKey = 0 }: { refreshKey?: number }) {
+export function ExerciseBrowser({
+  refreshKey = 0,
+  muscle = "",
+}: {
+  refreshKey?: number;
+  muscle?: string;
+}) {
   const t = useT();
-  const { results, filters, footer, favoriteButton } = useExerciseSearch(refreshKey);
+  const { results, filters, footer, favoriteButton } = useExerciseSearch(refreshKey, false, muscle);
   const [selected, setSelected] = useState<Exercise | null>(null);
   return (
     <div>
