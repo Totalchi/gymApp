@@ -280,24 +280,18 @@ html {
     scroll-behavior: auto !important;
   }
 }
-.set-grid {
-  display: grid;
-  align-items: center;
-  gap: clamp(3px, 1vw, 8px);
-  grid-template-columns: 30px minmax(0, 1.12fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(
-      0,
-      0.82fr
-    ) 44px;
+.step-field input[type=number],.set-editor input[type=number]{appearance:textfield;-moz-appearance:textfield}
+.step-field input::-webkit-inner-spin-button,.set-editor input::-webkit-inner-spin-button,
+.step-field input::-webkit-outer-spin-button,.set-editor input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.step-field button,.set-editor button{touch-action:manipulation}
+.set-editor {container-type:inline-size}
+@container(max-width:310px){
+  .set-values{grid-template-columns:1fr}
+  .set-values>div{display:grid;grid-template-columns:78px minmax(0,1fr);align-items:center}
+  .set-values>div>span,.set-values>div>div:first-child{margin:0;justify-content:start}
+  .set-values>div>div:first-child{flex-direction:column;align-items:start}
+  .set-values>div>div:first-child label{padding:0;min-height:30px}
 }
-.set-grid input {
-  height: 44px;
-  min-width: 0;
-  font-size: 16px;
-  border-radius: 10px;
-  font-weight: 600;
-}
-.set-grid button,
-.set-tools button,
 .logger section header > button,
 .logger section header > div.relative > button {
   min-height: 44px;
@@ -501,10 +495,6 @@ main h1 {
 .logger section header > div.relative > button {
   min-width: 44px;
 }
-.logger .set-grid input:focus-visible {
-  border-color: var(--c-primary);
-  box-shadow: 0 0 0 1px var(--c-primary);
-}
 @media (max-width: 375px) {
   .logger section header {
     column-gap: 6px;
@@ -512,18 +502,6 @@ main h1 {
   }
   .logger section header > div.flex-1 button {
     font-size: 14px;
-  }
-  .set-grid {
-    grid-template-columns: 26px minmax(0, 1.05fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(
-        0,
-        0.82fr
-      ) 44px;
-  }
-  .set-grid input {
-    padding-inline: 1px;
-  }
-  .set-grid button {
-    font-size: 11px;
   }
   .app-rail {
     padding-inline: 12px;

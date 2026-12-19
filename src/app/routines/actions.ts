@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { sendPush, type PushSub } from "@/lib/push";
 import { renderNotification } from "@/lib/notifications";
+import { presetFor } from "@/lib/setEntry";
 import { DEFAULT_LANG } from "@/lib/i18n";
 
 async function requireUser() {
@@ -350,18 +351,20 @@ export async function addExerciseToDay(formData: FormData) {
   const exerciseId = String(formData.get("exercise_id"));
   const routineId = String(formData.get("routine_id"));
 
+  const [sets, reps] = presetFor(formData.get("set_preset"));
   const { count } = await supabase
     .from("routine_exercises")
     .select("id", { count: "exact", head: true })
-    .eq("day_id", dayId);
+    .eq("day_id", dayId)
+    .throwOnError();
 
   await supabase.from("routine_exercises").insert({
     day_id: dayId,
     exercise_id: exerciseId,
     position: count ?? 0,
-    sets: 3,
-    reps: 10,
-  });
+    sets,
+    reps,
+  }).throwOnError();
 
   await notifyAssignedRoutineChange(supabase, user.id, routineId, "coach_add", {
     to: await exerciseName(supabase, exerciseId),
@@ -413,11 +416,14 @@ export async function updateRoutineExercise(formData: FormData) {
   const repsRaw = String(formData.get("reps") ?? "");
   const repsMaxRaw = String(formData.get("reps_max") ?? "");
   const repsNums = repsRaw.match(/\d+/g)?.map((n) => parseInt(n, 10)) ?? [];
-  const reps = repsNums[0] ?? 10;
+  const reps = repsNums[0];
+  if (!sets || sets < 1 || !reps || !/^\s*\d+(?:\s*[-–]\s*\d+)?\s*$/.test(repsRaw) ||
+      (weight != null && weight < 0)) throw new Error("Invalid set target");
   const repsMaxField = toInt(formData.get("reps_max"));
   let repsMax =
     repsMaxRaw.trim() !== "" ? repsMaxField : repsNums.length > 1 ? repsNums[1] : null;
-  if (repsMax != null && repsMax <= reps) repsMax = null; // geen bereik nodig
+  if (repsMax != null && repsMax < reps) throw new Error("Invalid range");
+  if (repsMax === reps) repsMax = null; // geen bereik nodig
 
   // RIR: één veld dat ook een bereik aankan ("2-3").
   const rirRaw = String(formData.get("rir") ?? "");
@@ -430,7 +436,7 @@ export async function updateRoutineExercise(formData: FormData) {
   await supabase
     .from("routine_exercises")
     .update({
-      sets: sets ?? 3,
+      sets,
       reps,
       reps_max: repsMax,
       weight,
@@ -439,7 +445,10 @@ export async function updateRoutineExercise(formData: FormData) {
       notes,
       rest,
     })
-    .eq("id", id);
+    .eq("id", id)
+    .select("id")
+    .single()
+    .throwOnError();
 
   revalidatePath(`/routines/${routineId}`);
 }

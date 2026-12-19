@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   Calculator,
-  Check,
   ChevronDown,
   CircleCheck,
   Cloud,
@@ -31,16 +30,9 @@ import { PlateCalculator } from "@/components/PlateCalculator";
 import { ExercisePicker } from "@/components/ExercisePicker";
 import { ExerciseDetailModal } from "@/components/ExerciseDetailModal";
 import type { ProgressionSuggestion } from "@/lib/progression";
-import { SET_TYPES, SET_TYPE_COLORS, type SetType, type Exercise } from "@/lib/types";
-
-interface SetRow {
-  reps: string;
-  weight: string;
-  oneRm: string;
-  rir: string;
-  setType: SetType;
-  completed: boolean;
-}
+import type { SetType, Exercise } from "@/lib/types";
+import { SetEditor } from "./SetEditor";
+import { extraSet, seedUntouched, type SetRow } from "@/lib/setEntry";
 
 interface Group {
   exerciseId: string;
@@ -269,7 +261,7 @@ export function WorkoutLogger({
 
   // Also make previous values available in a free workout, without
   // overwriting any inputs while the request is in flight.
-  async function loadPrevious(exerciseId: string) {
+  async function loadPrevious(exerciseId: string, untouched?: SetRow) {
     const supabase = createClient();
     const {
       data: { user },
@@ -289,11 +281,27 @@ export function WorkoutLogger({
       .maybeSingle();
     if (!data || finishing.current) return;
     const previous = data.workout_sets.sort((a, b) => a.set_number - b.set_number);
-    setGroups((prev) => prev.map((g) => (g.exerciseId === exerciseId ? { ...g, previous } : g)));
+    setGroups((prev) =>
+      prev.map((g) =>
+        g.exerciseId === exerciseId
+          ? {
+              ...g,
+              previous,
+              sets:
+                untouched && g.sets[0] === untouched ? seedUntouched(g.sets, previous[0]) : g.sets,
+            }
+          : g,
+      ),
+    );
   }
 
   function addExercise(ex: Exercise) {
-    void loadPrevious(ex.id);
+    const row = extraSet([]);
+    void loadPrevious(ex.id, row);
+    const index = groups.length;
+    setPlateTarget(null);
+    setJumpTo(index);
+    requestAnimationFrame(() => goTo(index));
     setUndo(null);
     setGroups((prev) => [
       ...prev,
@@ -306,11 +314,25 @@ export function WorkoutLogger({
         suggestion: null,
         unilateral: false,
         repTarget: null,
-        sets: [{ reps: "", weight: "", oneRm: "", rir: "", setType: "normal", completed: false }],
+        sets: [row],
       },
     ]);
   }
   const unit = useUnit();
+  const [increment, setIncrement] = useState(unit === "kg" ? 2.5 : 5);
+  useEffect(() => {
+    try {
+      const saved = Number(localStorage.getItem("gymapp-step-" + unit));
+      const options = unit === "kg" ? [0.5, 1, 1.25, 2.5, 5, 10] : [1, 2.5, 5, 10, 20];
+      setIncrement(options.includes(saved) ? saved : unit === "kg" ? 2.5 : 5);
+    } catch {}
+  }, [unit]);
+  function changeStep(value: number) {
+    setIncrement(value);
+    try {
+      localStorage.setItem("gymapp-step-" + unit, String(value));
+    } catch {}
+  }
   const t = useT();
 
   // ---- Draft: niets kwijtraken als de app mid-workout wordt weggegooid ----
@@ -592,70 +614,74 @@ export function WorkoutLogger({
   }, []);
   useEffect(() => () => clearTick(), []);
 
-  function updateSet<K extends keyof SetRow>(gi: number, si: number, field: K, value: SetRow[K]) {
+  function patchSet(gi: number, si: number, patch: Partial<SetRow>) {
     setUndo(null);
     setGroups((prev) =>
       prev.map((g, i) =>
-        i !== gi
-          ? g
-          : { ...g, sets: g.sets.map((s, j) => (j !== si ? s : { ...s, [field]: value })) },
+        i !== gi ? g : { ...g, sets: g.sets.map((s, j) => (j === si ? { ...s, ...patch } : s)) },
       ),
     );
   }
 
+  function afterCompletion(snapshot: Group[], gi: number, si: number) {
+    setPlateTarget(null);
+    if (editing) return;
+    try {
+      navigator.vibrate?.(18);
+    } catch {}
+    const step = afterSet(snapshot, gi, si);
+    setJumpTo(step.target >= 0 ? step.target : null);
+    if (step.rest && restDuration > 0) startRest(snapshot[gi].restSeconds ?? restDuration);
+    else stopRest();
+    if (autoScroll && step.target >= 0 && step.target !== gi) {
+      requestAnimationFrame(() => goTo(step.target));
+    } else if (step.target === gi || step.target < 0) {
+      const upcoming = snapshot[gi].sets.findIndex((s, j) => !s.completed && si !== j);
+      if (upcoming >= 0)
+        requestAnimationFrame(() =>
+          document
+            .getElementById("entry-" + gi + "-" + upcoming)
+            ?.scrollIntoView({ block: "nearest" }),
+        );
+    }
+  }
+
   function toggleComplete(gi: number, si: number) {
-    const willComplete = !groups[gi].sets[si].completed;
     const row = groups[gi].sets[si];
     if (
-      willComplete &&
+      !row.completed &&
       !validPerformedSet({ reps: num(row.reps), weight: num(row.weight), rir: num(row.rir) })
-    ) {
-      const field = document.getElementById(`reps-${gi}-${si}`) as HTMLInputElement | null;
-      field?.focus();
-      field?.setCustomValidity(t("log.invalid"));
-      field?.reportValidity();
-      return;
-    }
-    updateSet(gi, si, "completed", willComplete);
-    if (willComplete && !editing) {
-      try {
-        navigator.vibrate?.(18);
-      } catch {}
-      const step = afterSet(groups, gi, si);
-      setJumpTo(step.target >= 0 ? step.target : null);
-      if (step.rest && restDuration > 0) startRest(groups[gi].restSeconds ?? restDuration);
-      else stopRest();
-      if (autoScroll && step.target >= 0 && step.target !== gi) {
-        requestAnimationFrame(() => goTo(step.target));
-      }
-    } else {
+    )
+      return false;
+    patchSet(gi, si, { completed: !row.completed });
+    if (!row.completed) afterCompletion(groups, gi, si);
+    else {
       setJumpTo(null);
+      stopRest();
     }
+    return true;
   }
 
-  function cycleType(gi: number, si: number) {
-    const cur = groups[gi].sets[si].setType;
-    const next = SET_TYPES[(SET_TYPES.indexOf(cur) + 1) % SET_TYPES.length];
-    updateSet(gi, si, "setType", next);
-  }
-
-  function addSet(gi: number) {
-    setUndo(null);
-    setGroups((prev) =>
-      prev.map((g, i) => {
-        if (i !== gi) return g;
-        const last = g.sets[g.sets.length - 1];
-        return {
-          ...g,
-          sets: [
-            ...g.sets,
-            last
-              ? { ...last, setType: "normal" as const, rir: "", completed: false }
-              : { reps: "", weight: "", oneRm: "", rir: "", setType: "normal", completed: false },
-          ],
-        };
-      }),
-    );
+  function addSet(gi: number, repeat = false) {
+    const rows = groups[gi].sets;
+    const last = rows.at(-1);
+    if (
+      repeat &&
+      (!last ||
+        last.setType !== "normal" ||
+        rows.some((s) => !s.completed) ||
+        !validPerformedSet({ reps: num(last.reps), weight: num(last.weight) }))
+    )
+      return;
+    const nextRow = { ...extraSet(rows), completed: repeat };
+    const updated = groups.map((g, i) => (i === gi ? { ...g, sets: [...rows, nextRow] } : g));
+    setUndo(repeat ? groups : null);
+    setGroups(updated);
+    if (repeat) afterCompletion(updated, gi, rows.length);
+    else {
+      setPlateTarget({ gi, si: rows.length });
+      setJumpTo(gi);
+    }
   }
 
   function removeSet(gi: number, si: number) {
@@ -674,7 +700,7 @@ export function WorkoutLogger({
     setGroups((prev) =>
       prev.map((g, i) => {
         if (i !== gi) return g;
-        const firstWorking = g.sets.find((s) => num(s.weight));
+        const firstWorking = g.sets.find((s) => s.setType !== "warmup" && num(s.weight));
         const w = firstWorking ? num(firstWorking.weight) : null;
         const warm = w ? String(Math.round(w * 0.5 * 2) / 2) : "";
         return {
@@ -816,6 +842,7 @@ export function WorkoutLogger({
         <button
           className="flex min-h-11 items-center justify-center gap-2 bg-primary/10 text-primary"
           onClick={() => {
+            if (undo.some((g, i) => g.sets.length < groups[i]?.sets.length)) stopRest();
             setGroups(undo);
             setPlateTarget(null);
             setJumpTo(null);
@@ -1019,134 +1046,22 @@ export function WorkoutLogger({
                 </div>
               )}
 
-              <div className="space-y-1.5 p-2 sm:p-4">
-                <div className="set-grid text-center text-[10px] font-medium uppercase tracking-wide text-faint">
-                  <span>{t("wk.set")}</span>
-                  <span>{t("wk.previous")}</span>
-                  <span>{t("wk.reps")}</span>
-                  <span>{unit}</span>
-                  <span className="text-center">RIR</span>
-                  <span></span>
-                </div>
-
-                {g.sets.map((s, si) => {
-                  const previousIndex = g.sets
-                    .slice(0, si)
-                    .filter((x) => x.setType !== "warmup").length;
-                  const prev = s.setType === "warmup" ? undefined : g.previous[previousIndex];
-                  const prevLabel =
-                    prev && prev.reps != null ? `${prev.weight ?? "–"}×${prev.reps}` : "—";
-                  // Set-nummer telt alleen niet-warmup sets.
-                  const workingNumber = g.sets
-                    .slice(0, si + 1)
-                    .filter((x) => x.setType !== "warmup").length;
-                  return (
-                    <div
-                      key={si}
-                      className={`set-grid rounded-lg py-1 transition-colors ${
-                        s.completed ? "bg-emerald-500/10 ring-1 ring-emerald-500/20" : ""
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => cycleType(gi, si)}
-                        title={t("log.type")}
-                        className={`text-sm font-bold tabular-nums ${SET_TYPE_COLORS[s.setType]}`}
-                      >
-                        {s.setType === "warmup"
-                          ? "W"
-                          : s.setType === "drop"
-                            ? "D"
-                            : s.setType === "failure"
-                              ? "F"
-                              : workingNumber}
-                      </button>
-                      <button
-                        type="button"
-                        className="min-h-11 text-xs text-primary disabled:text-faint break-all"
-                        title={t("log.copy")}
-                        disabled={!prev || s.completed}
-                        onClick={() => {
-                          if (!prev) return;
-                          updateSet(gi, si, "weight", String(prev.weight ?? ""));
-                          updateSet(gi, si, "reps", String(prev.reps ?? ""));
-                        }}
-                      >
-                        {prevLabel}
-                      </button>
-                      <NumInput
-                        id={`reps-${gi}-${si}`}
-                        label={t("wk.reps")}
-                        value={s.reps}
-                        placeholder={
-                          s.setType === "warmup" ? undefined : (g.repTarget ?? undefined)
-                        }
-                        onChange={(v) => updateSet(gi, si, "reps", v)}
-                      />
-                      <NumInput
-                        onSelectField={() => setPlateTarget({ gi, si })}
-                        label={unit}
-                        value={s.weight}
-                        step="0.5"
-                        onChange={(v) => updateSet(gi, si, "weight", v)}
-                      />
-                      <input
-                        type="number"
-                        inputMode="decimal"
-                        step="0.5"
-                        min="0"
-                        aria-label="RIR"
-                        value={s.rir}
-                        onChange={(e) => updateSet(gi, si, "rir", e.target.value)}
-                        placeholder="–"
-                        title="RIR (reps in reserve) — optioneel"
-                        className="w-full rounded-md border border-line bg-canvas px-0.5 py-2 text-center text-sm font-bold tabular-nums focus:border-primary focus:outline-none"
-                      />
-                      <div className="flex items-center justify-end gap-1">
-                        <button
-                          type="button"
-                          onClick={() => toggleComplete(gi, si)}
-                          aria-label={t("log.check") + " " + (si + 1)}
-                          aria-pressed={s.completed}
-                          className={`flex h-11 w-11 items-center justify-center rounded-lg text-base font-bold transition active:scale-95 ${
-                            s.completed
-                              ? "animate-pop bg-emerald-500 text-white shadow-[0_0_0_3px_rgb(16_185_129_/_0.18)]"
-                              : "bg-surface2 text-faint hover:text-fg"
-                          }`}
-                        >
-                          <Check size={19} />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-
-                <div className="set-tools flex items-center gap-4 px-1">
-                  <button
-                    type="button"
-                    onClick={() => addSet(gi)}
-                    className="text-sm font-medium text-primary hover:underline"
-                  >
-                    + Set
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => addWarmup(gi)}
-                    className="text-sm font-medium text-warning hover:underline"
-                  >
-                    + {t("wk.warmup")}
-                  </button>
-                  {g.sets.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => removeSet(gi, g.sets.length - 1)}
-                      className="ml-auto text-xs text-faint hover:text-primary"
-                    >
-                      − Set
-                    </button>
-                  )}
-                </div>
-              </div>
+              <SetEditor
+                gi={gi}
+                rows={g.sets}
+                previous={g.previous}
+                target={g.repTarget}
+                editing={editing}
+                step={increment}
+                onStep={changeStep}
+                onChange={(si, patch) => patchSet(gi, si, patch)}
+                onSelectWeight={(si) => setPlateTarget({ gi, si })}
+                onCheck={(si) => toggleComplete(gi, si)}
+                onAdd={() => addSet(gi)}
+                onRepeat={() => addSet(gi, true)}
+                onRemove={(si) => removeSet(gi, si)}
+                onWarmup={() => addWarmup(gi)}
+              />
             </section>
           ))}
 
@@ -1310,59 +1225,19 @@ export function WorkoutLogger({
           }
           onApply={
             plateSet && plateTarget && !plateSet.completed
-              ? (value) => updateSet(plateTarget.gi, plateTarget.si, "weight", String(value))
+              ? (value) => patchSet(plateTarget.gi, plateTarget.si, { weight: String(value) })
               : undefined
           }
           onClose={() => setShowPlates(false)}
         />
       )}
-      {showAdd && <ExercisePicker onPick={addExercise} onClose={() => setShowAdd(false)} />}
+      {showAdd && (
+        <ExercisePicker quickPick onPick={addExercise} onClose={() => setShowAdd(false)} />
+      )}
       {swapIdx !== null && (
         <ExercisePicker onPick={swapExercise} onClose={() => setSwapIdx(null)} />
       )}
       {detailEx && <ExerciseDetailModal exercise={detailEx} onClose={() => setDetailEx(null)} />}
     </div>
-  );
-}
-
-function NumInput({
-  onSelectField,
-  id,
-  label,
-  value,
-  onChange,
-  step = "1",
-  small = false,
-  placeholder,
-}: {
-  id?: string;
-  onSelectField?: () => void;
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  step?: string;
-  small?: boolean;
-  placeholder?: string;
-}) {
-  return (
-    <input
-      type="number"
-      id={id}
-      aria-label={label}
-      onInput={(e) => e.currentTarget.setCustomValidity("")}
-      onFocus={(e) => {
-        e.target.select();
-        onSelectField?.();
-      }}
-      inputMode={step === "1" ? "numeric" : "decimal"}
-      step={step}
-      min="0"
-      value={value}
-      placeholder={placeholder}
-      onChange={(e) => onChange(e.target.value)}
-      className={`w-full rounded-lg border border-line bg-canvas px-1 py-1.5 text-center tabular-nums placeholder:text-faint placeholder:font-normal focus:border-primary focus:outline-none ${
-        small ? "text-xs" : ""
-      }`}
-    />
   );
 }

@@ -127,6 +127,14 @@ De pagina Vandaag toont eerst de meest recente open sessie. De trainingsweek beg
 
 De klok begint zodra de sessie wordt gemaakt. Bij het afronden kun je de duur corrigeren. Alleen aangevinkte sets met minstens één herhaling worden definitief bewaard. Een leeg gewicht kan voor lichaamsgewicht. Volume telt ook opwarmsets en telt bij eenzijdige oefeningen beide kanten. Schattingen van 1RM gebruiken alleen werksets met gewicht. De eenheid volgt de ingestelde voorkeur. Bestaande waarden worden bij wisselen van eenheid niet omgerekend.
 
+### Een set invoeren
+
+In de schemabouwer kun je bij het kiezen van oefeningen meteen de combinatie sets × herhalingen kiezen. Standaard blijft dit 3×10. Pas de combinatie of het bereik achteraf per oefening aan en kies Opslaan. Onder Rust, RIR en meer staan ook de notities en opties voor supersets en opwarming.
+
+In een vrije training opent de gekozen oefening meteen. Vink Meerdere oefeningen kiezen aan om de lijst open te houden. De eerste lege set kan de vorige werkset overnemen zolang je nog niets hebt ingevuld. De plus- en minknoppen veranderen het gewicht en het aantal herhalingen. Tik op het getal om te typen of op ± om de gewichtsstap op dit toestel te wijzigen. Gewicht en RIR zijn optioneel.
+
+Set toevoegen maakt een bewerkbare, onafgevinkte set. Nog eens loggen verschijnt zodra alle sets van de oefening zijn aangevinkt en de laatste een gewone werkset is. Deze knop registreert meteen nog een set met dezelfde herhalingen en hetzelfde gewicht, zonder RIR over te nemen. Je kunt dit direct ongedaan maken. Tik op een bestaande rij om die te bewerken.
+
 ### Tijdens de training
 
 - In de bibliotheek en bij het toevoegen van een oefening kun je met de ster favorieten bewaren. Recent toont tot twintig oefeningen uit voltooide sessies met aangevinkte sets.

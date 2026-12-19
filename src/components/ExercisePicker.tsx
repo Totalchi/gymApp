@@ -1,12 +1,13 @@
 "use client";
 
+import { setPresets } from "@/lib/setEntry";
 import { Dumbbell, Plus, Check } from "lucide-react";
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import { useExerciseSearch } from "./ExerciseSearch";
 import { addExerciseToDay } from "@/app/routines/actions";
 
-import { useT } from "@/components/LangProvider";
+import { useT, useLang } from "@/components/LangProvider";
 import { type Exercise } from "@/lib/types";
 
 export function ExercisePicker({
@@ -14,16 +15,35 @@ export function ExercisePicker({
   routineId,
   onClose,
   onPick,
+  quickPick = false,
 }: {
   dayId?: string;
   routineId?: string;
   onClose: () => void;
   /** Indien gegeven: kies een oefening (i.p.v. direct aan een dag toevoegen). */
   onPick?: (exercise: Exercise) => void;
+  quickPick?: boolean;
 }) {
   const { filters, results, footer, favoriteButton } = useExerciseSearch(0, true);
   const [added, setAdded] = useState<Set<string>>(new Set());
   const t = useT();
+  const en = useLang() === "en";
+  const [multiple, setMultiple] = useState(false);
+  const [preset, setPreset] = useState("3x10");
+  const [adding, setAdding] = useState(false);
+  const [failed, setFailed] = useState(false);
+  async function addToPlan(form: FormData) {
+    setFailed(false);
+    setAdding(true);
+    try {
+      await addExerciseToDay(form);
+      setAdded((prev) => new Set(prev).add(String(form.get("exercise_id"))));
+    } catch {
+      setFailed(true);
+    } finally {
+      setAdding(false);
+    }
+  }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -55,6 +75,38 @@ export function ExercisePicker({
             </button>
           </div>
           {filters}
+          {!onPick && (
+            <label className="mt-2 flex min-h-11 items-center justify-between gap-2 text-sm text-muted">
+              {en ? "Sets × reps" : "Sets × herhalingen"}
+              <select
+                value={preset}
+                onChange={(e) => setPreset(e.target.value)}
+                className="min-h-11 rounded-xl border border-primary/30 bg-canvas px-3 font-semibold text-primary"
+              >
+                {setPresets.map(([n, count]) => (
+                  <option key={n + "x" + count} value={n + "x" + count}>
+                    {n} × {count}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {failed && (
+            <p role="alert" className="text-sm text-danger">
+              {en ? "Could not add exercise. Please retry." : "Toevoegen mislukt. Probeer opnieuw."}
+            </p>
+          )}
+          {quickPick && (
+            <label className="mt-1 flex min-h-10 items-center gap-2 text-sm text-muted">
+              <input
+                className="size-5"
+                type="checkbox"
+                checked={multiple}
+                onChange={(e) => setMultiple(e.target.checked)}
+              />
+              {en ? "Add multiple exercises" : "Meerdere oefeningen kiezen"}
+            </label>
+          )}
         </div>
         <div className="scrollbar-thin flex-1 overflow-y-auto p-3">
           <ul className="space-y-1.5">
@@ -97,12 +149,13 @@ export function ExercisePicker({
                       type="button"
                       onClick={() => {
                         onPick(ex);
+                        if (quickPick && !multiple) onClose();
                         setAdded((prev) => new Set(prev).add(ex.id));
                       }}
                       className="flex min-w-0 flex-1 items-center gap-2 rounded-xl p-2 text-left transition hover:bg-surface2/70"
                     >
                       {meta}
-                      <span className="shrink-0 btn-primary rounded-lg px-3 py-1.5 text-sm">
+                      <span className="shrink-0 btn-primary rounded-lg px-2 py-1.5 text-sm">
                         <span className="sr-only sm:not-sr-only">{label}</span>
                         <span className="sm:hidden" aria-hidden>
                           {added.has(ex.id) ? <Check size={17} /> : <Plus size={17} />}
@@ -110,23 +163,23 @@ export function ExercisePicker({
                       </span>
                     </button>
                   ) : (
-                    <form
-                      action={addExerciseToDay}
-                      onSubmit={() => setAdded((prev) => new Set(prev).add(ex.id))}
-                      className="flex min-w-0 flex-1 items-center gap-2 rounded-xl p-2 transition hover:bg-surface2/70"
-                    >
+                    <form action={addToPlan} className="min-w-0 flex-1">
                       <input type="hidden" name="day_id" value={dayId} />
                       <input type="hidden" name="routine_id" value={routineId} />
                       <input type="hidden" name="exercise_id" value={ex.id} />
-                      {meta}
+                      <input type="hidden" name="set_preset" value={preset} />
                       <button
                         type="submit"
-                        aria-label={label + " " + ex.name}
-                        className="shrink-0 btn-primary rounded-lg px-3 py-1.5 text-sm"
+                        disabled={adding}
+                        aria-label={label + " " + ex.name + " " + preset}
+                        className="flex w-full min-w-0 items-center gap-2 rounded-xl p-2 text-left transition hover:bg-surface2/70 disabled:opacity-50"
                       >
-                        <span className="sr-only sm:not-sr-only">{label}</span>
-                        <span className="sm:hidden" aria-hidden>
-                          {added.has(ex.id) ? <Check size={17} /> : <Plus size={17} />}
+                        {meta}
+                        <span className="shrink-0 btn-primary rounded-lg px-2 py-1.5 text-sm">
+                          <span className="sr-only sm:not-sr-only">{label}</span>
+                          <span className="sm:hidden" aria-hidden>
+                            {added.has(ex.id) ? <Check size={17} /> : <Plus size={17} />}
+                          </span>
                         </span>
                       </button>
                     </form>
