@@ -1,3 +1,4 @@
+import { GraduationCap } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -69,7 +70,7 @@ export default async function RoutinePage({
         </Link>
         {isCoachEditing && (
           <div className="mt-3 rounded-xl border border-primary/40 bg-primary/5 px-4 py-3 text-sm">
-            🧑‍🏫 {t("coach.editingFor")}{" "}
+            <GraduationCap aria-hidden="true" size={18} className="inline-block align-text-bottom"/> {t("coach.editingFor")}{" "}
             <strong>{clientName}</strong> — {t("coach.editingHint")}
           </div>
         )}

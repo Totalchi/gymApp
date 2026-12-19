@@ -1,5 +1,6 @@
 "use client";
 
+import { RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useT } from "@/components/LangProvider";
 
@@ -54,7 +55,7 @@ export function AppUpdater() {
         onClick={() => window.location.reload()}
         className="btn-primary rounded-full text-sm"
       >
-        🔄 {t("update.available")}
+        <RefreshCw aria-hidden="true" size={18} className="inline-block align-text-bottom"/> {t("update.available")}
       </button>
     </div>
   );

@@ -1,3 +1,5 @@
+import { MessageCircle } from "lucide-react";
+import {gymDay,trainingWeek} from "@/lib/training";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { Header } from "@/components/Header";
@@ -54,8 +56,9 @@ export default async function CoachPage({
     .in("id", ids.length ? [...new Set(ids)] : ["__none__"]);
   const profById = new Map((profs ?? []).map((p) => [p.id, p]));
 
-  // Wie van mijn cliënten trainde deze week? (sessies laatste 7 dagen)
+  // Zelfde kalenderweek als op het dashboard.
   const clientIds = clientsActive.map((r) => r.client_id);
+  const week=trainingWeek(gymDay(new Date()));
   const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString();
   const sessionsThisWeek: Record<string, number> = {};
   if (clientIds.length) {
@@ -66,6 +69,7 @@ export default async function CoachPage({
       .gte("performed_at", weekAgo)
       .not("completed_at", "is", null);
     for (const s of cs ?? []) {
+      if (!week.includes(gymDay(s.performed_at))) continue;
       sessionsThisWeek[s.user_id] = (sessionsThisWeek[s.user_id] ?? 0) + 1;
     }
   }
@@ -77,19 +81,19 @@ export default async function CoachPage({
   return (
     <>
       <Header email={user?.email} />
-      <main className="mx-auto max-w-xl px-4 py-8">
+      <main className="mx-auto max-w-3xl px-4 py-8">
         <h1 className="mb-1 text-3xl font-bold">{t("coach.title")}</h1>
         <p className="mb-6 text-muted">{t("coach.subtitle")}</p>
 
         {/* Verzoeken aan jou */}
         {requestsReceived.length > 0 && (
-          <section className="mb-6">
+          <section className="mb-5 card-flat p-4 sm:p-5">
             <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-faint">
               {t("coach.requests")}
             </h2>
             <div className="space-y-2">
               {requestsReceived.map((r) => (
-                <div key={r.id} className="flex items-center gap-3 rounded-xl border border-primary/40 bg-primary/5 p-3">
+                <div key={r.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-primary/40 bg-primary/5 p-3">
                   <span className="flex-1 text-sm">
                     <strong>{nameOf(profById.get(r.coach_id))}</strong> {t("coach.wantsToCoach")}
                   </span>
@@ -111,13 +115,13 @@ export default async function CoachPage({
 
         {/* Jouw coach */}
         {myCoaches.length > 0 && (
-          <section className="mb-6">
+          <section className="mb-5 card-flat p-4 sm:p-5">
             <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-faint">
               {t("coach.yourCoach")}
             </h2>
             <div className="space-y-2">
               {myCoaches.map((r) => (
-                <div key={r.id} className="flex items-center gap-3 rounded-xl border border-line bg-surface p-3">
+                <div key={r.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-surface p-3">
                   <Link href={`/u/${r.coach_id}`} className="flex-1 font-medium hover:text-primary">
                     {nameOf(profById.get(r.coach_id))}
                   </Link>
@@ -125,7 +129,7 @@ export default async function CoachPage({
                     href={`/messages/${r.coach_id}`}
                     className="btn-primary rounded-lg px-3 py-1.5 text-xs"
                   >
-                    💬 {t("coach.message")}
+                    <MessageCircle aria-hidden="true" size={18} className="inline-block align-text-bottom"/> {t("coach.message")}
                   </Link>
                   <form action={removeRelation}>
                     <input type="hidden" name="id" value={r.id} />
@@ -138,7 +142,7 @@ export default async function CoachPage({
         )}
 
         {/* Mijn cliënten */}
-        <section className="mb-6">
+        <section className="mb-5 card-flat p-4 sm:p-5">
           <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-faint">
             {t("coach.myClients")}
           </h2>
@@ -150,7 +154,7 @@ export default async function CoachPage({
                 <Link
                   key={r.id}
                   href={`/coach/${r.client_id}`}
-                  className="flex items-center gap-3 rounded-xl border border-line bg-surface p-3 transition hover:border-primary/40"
+                  className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-surface p-3 transition hover:border-primary/40"
                 >
                   <span className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-fg">
                     {nameOf(profById.get(r.client_id)).replace("@", "").charAt(0).toUpperCase()}
@@ -197,7 +201,7 @@ export default async function CoachPage({
               name="q"
               defaultValue={query}
               placeholder={t("social.searchPh")}
-              className="flex-1 input"
+              className="min-w-0 flex-1 input"
             />
             <button className="btn-primary px-4 text-sm">
               {t("social.search")}
@@ -208,7 +212,7 @@ export default async function CoachPage({
           )}
           <div className="space-y-2">
             {searchResults.map((p) => (
-              <div key={p.id} className="flex items-center gap-3 rounded-xl border border-line bg-surface p-3">
+              <div key={p.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-surface p-3">
                 <span className="flex-1 truncate font-medium">{nameOf(p)}</span>
                 {relatedIds.has(p.id) ? (
                   <span className="text-xs text-faint">{t("coach.already")}</span>

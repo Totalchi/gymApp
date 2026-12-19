@@ -1,5 +1,6 @@
 "use client";
 
+import { Dumbbell } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useT } from "@/components/LangProvider";
@@ -39,7 +40,7 @@ export function ExerciseDetailModal({
           </div>
         ) : (
           <div className="flex h-32 items-center justify-center bg-surface2 text-4xl">
-            🏋️
+            <Dumbbell aria-hidden="true" size={18} className="inline-block align-text-bottom"/>
           </div>
         )}
 

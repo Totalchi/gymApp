@@ -1,3 +1,4 @@
+import { ClipboardList, MessageCircle } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
 import { notFound } from "next/navigation";
@@ -42,7 +43,7 @@ export default async function CoachClientPage({
   // Recente workouts van de cliënt (zichtbaar dankzij coach-leesrecht).
   const { data: sessions } = await supabase
     .from("workout_sessions")
-    .select("id, day_name, performed_at, workout_sets(weight, reps, unilateral)")
+    .select("id, day_name, performed_at, workout_sets(weight, reps, unilateral, completed)")
     .eq("user_id", clientId)
     .not("completed_at", "is", null)
     .order("performed_at", { ascending: false })
@@ -91,7 +92,7 @@ export default async function CoachClientPage({
             href={`/messages/${clientId}`}
             className="shrink-0 btn-primary px-4 py-2 text-sm"
           >
-            💬 {t("coach.message")}
+            <MessageCircle aria-hidden="true" size={18} className="inline-block align-text-bottom"/> {t("coach.message")}
           </Link>
         </div>
 
@@ -134,7 +135,7 @@ export default async function CoachClientPage({
                   href={`/routines/${r.id}`}
                   className="flex items-center gap-3 rounded-xl border border-line bg-surface px-4 py-3 transition hover:border-primary/40"
                 >
-                  <span className="text-lg">📋</span>
+                  <span className="text-lg"><ClipboardList aria-hidden="true" size={18} className="inline-block align-text-bottom"/></span>
                   <span className="flex-1 font-medium">{r.name}</span>
                   <span className="text-sm text-primary">{t("coach.editRoutine")}</span>
                   <span className="text-faint">›</span>
@@ -175,7 +176,7 @@ export default async function CoachClientPage({
         ) : (
           <div className="space-y-2">
             {sessions.map((s) => {
-              const sets = (s.workout_sets ?? []) as { weight: number | null; reps: number | null; unilateral: boolean | null }[];
+              const sets = (s.workout_sets ?? []).filter(set=>set.completed) as { weight: number | null; reps: number | null; unilateral: boolean | null }[];
               const vol = sets.reduce((n, x) => n + (x.weight ?? 0) * (x.reps ?? 0) * (x.unilateral ? 2 : 1), 0);
               return (
                 <Link

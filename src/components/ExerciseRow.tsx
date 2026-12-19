@@ -1,5 +1,6 @@
 "use client";
 
+import { Dumbbell, ZoomIn, Flame, Link2, MoveHorizontal } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import Image from "next/image";
@@ -138,7 +139,7 @@ export function ExerciseRow({
       <input type="hidden" name="day_id" value={item.day_id} />
       <input type="hidden" name="notes" value={notes} />
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
       {/* Afbeelding (klikbaar) + naam */}
       <div className="flex min-w-0 flex-1 items-center gap-3">
         <DragHandle attributes={attributes} listeners={listeners} />
@@ -158,12 +159,12 @@ export function ExerciseRow({
                 className="object-cover"
               />
               <span className="absolute inset-0 flex items-center justify-center bg-black/0 text-transparent transition group-hover:bg-black/40 group-hover:text-fg">
-                🔍
+                <ZoomIn aria-hidden="true" size={18} className="inline-block align-text-bottom"/>
               </span>
             </>
           ) : (
             <div className="flex h-full w-full items-center justify-center text-xl">
-              🏋️
+              <Dumbbell aria-hidden="true" size={18} className="inline-block align-text-bottom"/>
             </div>
           )}
         </button>
@@ -171,7 +172,7 @@ export function ExerciseRow({
           <button
             type="button"
             onClick={() => setShowDetail(true)}
-            className="truncate text-left font-medium hover:text-primary"
+            className="max-w-full truncate text-left font-semibold hover:text-primary"
           >
             {item.exercise.name}
           </button>
@@ -237,7 +238,7 @@ export function ExerciseRow({
       </div>
 
       {/* Acties */}
-      <div className="flex items-center gap-3 sm:flex-col">
+      <div className="flex items-center gap-3 lg:flex-col">
         <button
           type="submit"
           disabled={!dirty}
@@ -287,37 +288,37 @@ export function ExerciseRow({
           type="button"
           onClick={onToggleSuperset}
           title="Koppel deze oefening als superset met de oefening erboven"
-          className={`rounded-full border px-3 py-1.5 text-xs font-medium transition active:scale-95 ${
+          className={`rounded-lg border px-3 py-2.5 text-xs font-medium transition active:scale-95 ${
             superset
               ? "border-primary/40 bg-primary/15 text-primary"
               : "border-line text-faint hover:text-fg"
           }`}
         >
-          🔗 {superset ? t("routine.supersetLinked") : t("routine.supersetWithPrev")}
+          <Link2 aria-hidden="true" size={18} className="inline-block align-text-bottom"/> {superset ? t("routine.supersetLinked") : t("routine.supersetWithPrev")}
         </button>
         <button
           type="button"
           onClick={onToggleUnilateral}
           title={t("routine.unilateralHint")}
-          className={`rounded-full border px-3 py-1.5 text-xs font-medium transition active:scale-95 ${
+          className={`rounded-lg border px-3 py-2.5 text-xs font-medium transition active:scale-95 ${
             unilateral
               ? "border-amber-500/40 bg-amber-500/15 text-amber-300"
               : "border-line text-faint hover:text-fg"
           }`}
         >
-          🫱 {unilateral ? t("routine.unilateralOn") : t("routine.unilateral")}
+          <MoveHorizontal aria-hidden="true" size={18} className="inline-block align-text-bottom"/> {unilateral ? t("routine.unilateralOn") : t("routine.unilateral")}
         </button>
         <button
           type="button"
           onClick={onCycleWarmups}
           title={t("routine.warmupHint")}
-          className={`rounded-full border px-3 py-1.5 text-xs font-medium transition active:scale-95 ${
+          className={`rounded-lg border px-3 py-2.5 text-xs font-medium transition active:scale-95 ${
             warmups > 0
               ? "border-orange-500/40 bg-orange-500/15 text-orange-300"
               : "border-line text-faint hover:text-fg"
           }`}
         >
-          🔥 {warmups > 0 ? `${warmups}× warmup` : t("routine.warmup")}
+          <Flame aria-hidden="true" size={18} className="inline-block align-text-bottom"/> {warmups > 0 ? `${warmups}× warmup` : t("routine.warmup")}
         </button>
       </div>
 

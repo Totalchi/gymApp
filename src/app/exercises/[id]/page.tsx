@@ -1,3 +1,5 @@
+import { Dumbbell } from "lucide-react";
+import {gymDay} from "@/lib/training";
 import Link from "next/link";
 import Image from "next/image";
 import { notFound } from "next/navigation";
@@ -6,14 +8,14 @@ import { Header } from "@/components/Header";
 import { LineChart, type ChartPoint } from "@/components/LineChart";
 import { estimateOneRepMax } from "@/lib/rir";
 import { strengthLevel, liftKey } from "@/lib/strength";
-import { getT } from "@/lib/serverLang";
+import { getT, getUnit } from "@/lib/serverLang";
 import type { Exercise } from "@/lib/types";
 
 interface SetRow {
   weight: number | null;
   reps: number | null;
   rir: number | null;
-  set_type: string;
+  set_type: string; unilateral:boolean;
   session: { id: string; performed_at: string; completed_at: string | null } | null;
 }
 
@@ -28,6 +30,7 @@ export default async function ExerciseDetailPage({
     data: { user },
   } = await supabase.auth.getUser();
   const { t, lang } = await getT();
+  const unit=await getUnit();
   const loc = lang === "en" ? "en-US" : "nl-NL";
 
   const { data: exercise } = await supabase
@@ -40,8 +43,8 @@ export default async function ExerciseDetailPage({
 
   const { data: setsData } = await supabase
     .from("workout_sets")
-    .select("weight, reps, rir, set_type, session:workout_sessions!inner(id, performed_at, completed_at)")
-    .eq("exercise_id", id);
+    .select("weight, reps, rir, set_type, unilateral, session:workout_sessions!inner(id, performed_at, completed_at,user_id)")
+    .eq("exercise_id", id).eq("session.user_id",user?.id ?? "").eq("completed",true).not("session.completed_at","is",null);
   const sets = ((setsData ?? []) as unknown as SetRow[]).filter(
     (s) => s.weight && s.reps && s.set_type !== "warmup" && s.session && s.session.completed_at,
   );
@@ -61,14 +64,14 @@ export default async function ExerciseDetailPage({
     const e1 = estimateOneRepMax(w, r, s.rir ?? 0);
     best1RM = Math.max(best1RM, e1);
     heaviest = Math.max(heaviest, w);
-    bestSetVolume = Math.max(bestSetVolume, w * r);
+    bestSetVolume = Math.max(bestSetVolume, w * r * (s.unilateral?2:1));
     mostReps = Math.max(mostReps, r);
     if (r >= 1 && r <= 12) setRecords[r] = Math.max(setRecords[r] ?? 0, w);
-    const day = s.session!.performed_at.slice(0, 10);
+    const day = gymDay(s.session!.performed_at);
     e1rmByDay[day] = Math.max(e1rmByDay[day] ?? 0, e1);
     const sid = s.session!.id;
     sessionVolume[sid] ??= { date: day, volume: 0 };
-    sessionVolume[sid].volume += w * r;
+    sessionVolume[sid].volume += w * r * (s.unilateral?2:1);
   }
 
   // Krachtniveau (alleen bench/squat/deadlift), o.b.v. recentste lichaamsgewicht.
@@ -100,11 +103,11 @@ export default async function ExerciseDetailPage({
     .map(([, v]) => v);
 
   const records = [
-    { label: t("exd.rec1rm"), value: best1RM ? `${best1RM.toFixed(1)} kg` : "—" },
-    { label: t("exd.recHeaviest"), value: heaviest ? `${heaviest} kg` : "—" },
-    { label: t("exd.recSetVol"), value: bestSetVolume ? `${Math.round(bestSetVolume)} kg` : "—" },
+    { label: t("exd.rec1rm"), value: best1RM ? `${best1RM.toFixed(1)} ${unit}` : "—" },
+    { label: t("exd.recHeaviest"), value: heaviest ? `${heaviest} ${unit}` : "—" },
+    { label: t("exd.recSetVol"), value: bestSetVolume ? `${Math.round(bestSetVolume)} ${unit}` : "—" },
     { label: t("exd.recReps"), value: mostReps || "—" },
-    { label: t("exd.recSessionVol"), value: bestSessionVolume ? `${Math.round(bestSessionVolume)} kg` : "—" },
+    { label: t("exd.recSessionVol"), value: bestSessionVolume ? `${Math.round(bestSessionVolume)} ${unit}` : "—" },
   ];
 
   return (
@@ -120,7 +123,7 @@ export default async function ExerciseDetailPage({
             {ex.image_urls?.[0] ? (
               <Image src={ex.image_urls[0]} alt={ex.name} fill sizes="80px" className="object-cover" />
             ) : (
-              <div className="flex h-full w-full items-center justify-center text-3xl">🏋️</div>
+              <div className="flex h-full w-full items-center justify-center text-3xl"><Dumbbell aria-hidden="true" size={18} className="inline-block align-text-bottom"/></div>
             )}
           </div>
           <div>
@@ -146,7 +149,7 @@ export default async function ExerciseDetailPage({
         {/* Krachtniveau */}
         {level && (
           <section className="mb-6 card-flat p-5">
-            <div className="mb-2 flex items-center justify-between">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-semibold">{t("exd.strength")}</h2>
               <span className="rounded-full bg-primary/15 px-3 py-1 text-sm font-semibold text-primary ring-1 ring-primary/30">
                 {level.label}
@@ -174,7 +177,7 @@ export default async function ExerciseDetailPage({
                 .sort((a, b) => a.reps - b.reps)
                 .map(({ reps, w }) => (
                   <div key={reps} className="rounded-xl bg-surface2/60 p-2.5 text-center">
-                    <p className="text-sm font-bold tabular-nums">{w} kg</p>
+                    <p className="text-sm font-bold tabular-nums">{w} {unit}</p>
                     <p className="text-[11px] text-faint">{reps} {t("exd.reps")}</p>
                   </div>
                 ))}
@@ -212,7 +215,7 @@ export default async function ExerciseDetailPage({
                   })}
                 </span>
                 <span className="text-sm text-muted">
-                  {Math.round(s.volume).toLocaleString()} kg {t("exd.volume")}
+                  {Math.round(s.volume).toLocaleString()} {unit} {t("exd.volume")}
                 </span>
               </div>
             ))}

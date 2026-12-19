@@ -1,9 +1,11 @@
+import { Trophy, CircleCheck, Flame } from "lucide-react";
+import { gymDay, volumeOf, trainingStreak } from "@/lib/training";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { Header } from "@/components/Header";
 import { Confetti } from "@/components/Confetti";
-import { getT } from "@/lib/serverLang";
+import { getT, getUnit } from "@/lib/serverLang";
 import { estimateOneRepMax } from "@/lib/rir";
 
 interface SetRow {
@@ -18,8 +20,10 @@ interface SetRow {
 
 export default async function WorkoutDonePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ finished?: string }>;
 }) {
   const { id } = await params;
   const supabase = await createClient();
@@ -27,10 +31,13 @@ export default async function WorkoutDonePage({
     data: { user },
   } = await supabase.auth.getUser();
   const { t } = await getT();
+  const unit = await getUnit();
 
   const { data: session } = await supabase
     .from("workout_sessions")
-    .select("id, day_name, performed_at, duration_seconds")
+    .select("id, day_name, performed_at, duration_seconds,notes")
+    .eq("user_id", user?.id ?? "")
+    .not("completed_at", "is", null)
     .eq("id", id)
     .single();
   if (!session) notFound();
@@ -38,18 +45,16 @@ export default async function WorkoutDonePage({
   const { data: thisSets } = await supabase
     .from("workout_sets")
     .select("exercise_id, exercise_name, weight, reps, rir, set_type, unilateral")
-    .eq("session_id", id);
-  const sets = (thisSets ?? []).filter(
-    (s) => s.weight && s.reps && s.set_type !== "warmup",
-  );
+    .eq("session_id", id)
+    .eq("completed", true)
+    .order("position")
+    .order("set_number");
+  const sets = (thisSets ?? []).filter((s) => s.weight && s.reps && s.set_type !== "warmup");
 
   // Totalen (per-zijde telt ×2).
-  let volume = 0;
-  for (const s of sets) volume += (s.weight ?? 0) * (s.reps ?? 0) * (s.unilateral ? 2 : 1);
-  const setCount = sets.length;
-  const minutes = session.duration_seconds
-    ? Math.round(session.duration_seconds / 60)
-    : null;
+  const volume = volumeOf(thisSets ?? []);
+  const setCount = thisSets?.length ?? 0;
+  const minutes = session.duration_seconds ? Math.round(session.duration_seconds / 60) : null;
 
   // Beste prestatie deze sessie per oefening.
   const bestThis: Record<string, { name: string; e1rm: number; weight: number }> = {};
@@ -73,9 +78,14 @@ export default async function WorkoutDonePage({
   if (exerciseIds.length) {
     const { data: prev } = await supabase
       .from("workout_sets")
-      .select("exercise_id, weight, reps, rir, set_type, session:workout_sessions!inner(performed_at)")
+      .select(
+        "exercise_id, weight, reps, rir, set_type, session:workout_sessions!inner(performed_at)",
+      )
       .in("exercise_id", exerciseIds)
-      .neq("session_id", id);
+      .neq("session_id", id)
+      .eq("session.user_id", user?.id ?? "")
+      .eq("completed", true)
+      .not("session.completed_at", "is", null);
     for (const r of (prev ?? []) as unknown as SetRow[]) {
       if (!r.weight || !r.reps || r.set_type === "warmup" || !r.session) continue;
       if (r.session.performed_at >= session.performed_at) continue;
@@ -99,40 +109,39 @@ export default async function WorkoutDonePage({
     .select("performed_at")
     .eq("user_id", user?.id ?? "")
     .not("completed_at", "is", null);
-  const dayset = new Set(
-    (dates ?? []).map((d) => new Date(d.performed_at).toISOString().slice(0, 10)),
+  const streak = trainingStreak(
+    new Set((dates ?? []).map((d) => gymDay(d.performed_at))),
+    gymDay(new Date()),
   );
-  let streak = 0;
-  const cur = new Date();
-  if (!dayset.has(cur.toISOString().slice(0, 10))) cur.setDate(cur.getDate() - 1);
-  while (dayset.has(cur.toISOString().slice(0, 10))) {
-    streak += 1;
-    cur.setDate(cur.getDate() - 1);
-  }
-
   return (
     <>
       <Header email={user?.email} />
-      <Confetti fire={prs.length > 0} />
+      <Confetti fire={(await searchParams).finished === "1" && prs.length > 0} />
       <main className="mx-auto max-w-lg px-4 py-10 text-center">
-        <div className="mb-3 inline-block animate-pop text-6xl">🎉</div>
+        <div className="mb-3 inline-block animate-pop text-6xl">
+          <CircleCheck aria-hidden="true" size={46} className="text-success" />
+        </div>
         <h1 className="text-3xl font-bold tracking-tight">{t("done.title")}</h1>
         <p className="mt-1 text-muted">{session.day_name}</p>
 
         {streak >= 2 && (
           <div className="mt-4 inline-flex items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-4 py-1.5 text-sm font-semibold text-amber-300">
-            🔥 {streak} {t("done.streakDays")}
+            <Flame aria-hidden="true" size={18} className="inline-block align-text-bottom" />{" "}
+            {streak} {t("done.streakDays")}
           </div>
         )}
 
         <div className="mt-6 grid grid-cols-3 gap-3">
           {[
-            { label: t("done.duration"), value: minutes != null ? `${minutes} ${t("done.min")}` : "—" },
+            {
+              label: t("done.duration"),
+              value: minutes != null ? `${minutes} ${t("done.min")}` : "—",
+            },
             { label: t("done.sets"), value: setCount },
-            { label: t("done.volume"), value: `${Math.round(volume).toLocaleString()} kg` },
+            { label: t("done.volume"), value: `${Math.round(volume).toLocaleString()} ${unit}` },
           ].map((s) => (
-            <div key={s.label} className="card p-4">
-              <p className="text-xl font-bold tabular-nums">{s.value}</p>
+            <div key={s.label} className="card p-2 sm:p-4">
+              <p className="text-base sm:text-xl font-bold tabular-nums">{s.value}</p>
               <p className="mt-0.5 text-xs text-faint">{s.label}</p>
             </div>
           ))}
@@ -141,16 +150,20 @@ export default async function WorkoutDonePage({
         {prs.length > 0 && (
           <div className="mt-6 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-5 text-left shadow-[0_8px_30px_-8px_rgb(245_158_11_/_0.35)]">
             <h2 className="mb-3 text-center font-semibold text-amber-300">
-              🏆 {prs.length} {prs.length === 1 ? t("done.record") : t("done.records")}
+              <Trophy aria-hidden="true" size={18} className="inline-block align-text-bottom" />{" "}
+              {prs.length} {prs.length === 1 ? t("done.record") : t("done.records")}
             </h2>
             <ul className="space-y-2">
               {prs.map((pr) => (
                 <li key={pr.id} className="flex items-center justify-between gap-3">
-                  <Link href={`/exercises/${pr.id}`} className="truncate font-medium hover:text-amber-300">
+                  <Link
+                    href={`/exercises/${pr.id}`}
+                    className="truncate font-medium hover:text-amber-300"
+                  >
                     {pr.name}
                   </Link>
                   <span className="shrink-0 text-sm text-amber-200">
-                    {pr.isFirst ? t("done.firstTime") : `${pr.e1rm.toFixed(1)} kg e1RM`}
+                    {pr.isFirst ? t("done.firstTime") : `${pr.e1rm.toFixed(1)} ${unit} e1RM`}
                   </span>
                 </li>
               ))}
@@ -158,11 +171,40 @@ export default async function WorkoutDonePage({
           </div>
         )}
 
-        <div className="mt-8 flex justify-center gap-3">
-          <Link
-            href="/history"
-            className="btn-primary px-6"
-          >
+        <section className="card-flat mt-5 p-4 text-left">
+          <div className="mb-2 flex justify-between gap-3">
+            <h2 className="font-bold">{t("log.summary")}</h2>
+            <Link href={`/workout/${id}`} className="text-sm font-medium text-primary">
+              {t("log.edit")} →
+            </Link>
+          </div>
+          {[...new Set(thisSets?.map((s) => s.exercise_id))].map((eid) => {
+            const rows = thisSets?.filter((s) => s.exercise_id === eid) ?? [];
+            return (
+              <div key={eid} className="border-t border-line py-3">
+                <Link href={`/exercises/${eid}`} className="font-semibold">
+                  {rows[0].exercise_name}
+                </Link>
+                <p className="text-sm text-muted">
+                  {rows
+                    .map(
+                      (s) =>
+                        (s.set_type === "warmup" ? "W " : "") +
+                        (s.weight ? s.weight + " " + unit + " × " : "") +
+                        s.reps +
+                        " reps",
+                    )
+                    .join(" · ")}
+                </p>
+              </div>
+            );
+          })}
+          {session.notes && (
+            <p className="whitespace-pre-line text-sm text-muted">{session.notes}</p>
+          )}
+        </section>
+        <div className="mt-8 flex flex-wrap justify-center gap-3">
+          <Link href="/history" className="btn-primary px-6">
             {t("done.toHistory")}
           </Link>
           <Link

@@ -1,3 +1,4 @@
+import { MessageCircle, Trophy, Users } from "lucide-react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { Header } from "@/components/Header";
@@ -24,7 +25,7 @@ export default async function FeedPage() {
     supabase.auth.getUser(),
     supabase
       .from("workout_sessions")
-      .select("id, user_id, day_name, performed_at, duration_seconds, pr_count, workout_sets(weight, reps, exercise_name, unilateral)")
+      .select("id, user_id, day_name, performed_at, duration_seconds, pr_count, workout_sets(weight, reps, exercise_name, unilateral, completed)")
       .eq("shared", true)
       .not("completed_at", "is", null)
       .order("performed_at", { ascending: false })
@@ -77,7 +78,7 @@ export default async function FeedPage() {
 
         {sessions.length === 0 ? (
           <EmptyState
-            icon="👥"
+            icon={<Users size={32}/>}
             title={t("feed.empty")}
             action={
               <Link href="/people" className="btn-primary inline-block px-5 py-2.5 text-sm">
@@ -88,7 +89,7 @@ export default async function FeedPage() {
         ) : (
           <div className="space-y-4">
             {sessions.map((s) => {
-              const sets = (s.workout_sets ?? []) as {
+              const sets = (s.workout_sets ?? []).filter(set=>set.completed) as {
                 weight: number | null;
                 reps: number | null;
                 exercise_name: string | null;
@@ -128,7 +129,7 @@ export default async function FeedPage() {
                       <p className="font-semibold">{s.day_name ?? "Workout"}</p>
                       {prCount > 0 && (
                         <span className="rounded-full bg-amber-400/15 px-2 py-0.5 text-xs font-semibold text-amber-400 ring-1 ring-amber-400/30">
-                          🏆 {prCount} {prCount === 1 ? t("feed.pr") : t("feed.prs")}
+                          <Trophy aria-hidden="true" size={18} className="inline-block align-text-bottom"/> {prCount} {prCount === 1 ? t("feed.pr") : t("feed.prs")}
                         </span>
                       )}
                     </div>
@@ -148,7 +149,7 @@ export default async function FeedPage() {
                       count={likeCount[s.id] ?? 0}
                     />
                     <Link href={`/w/${s.id}`} className="flex items-center gap-1 text-muted hover:text-primary">
-                      💬 {commentCount[s.id] ?? 0}
+                      <MessageCircle aria-hidden="true" size={18} className="inline-block align-text-bottom"/> {commentCount[s.id] ?? 0}
                     </Link>
                   </div>
                 </article>

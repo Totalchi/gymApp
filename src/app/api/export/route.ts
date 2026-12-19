@@ -14,7 +14,7 @@ export async function GET() {
     .from("workout_sets")
     .select(
       "exercise_name, set_number, set_type, reps, weight, one_rep_max, rir, session:workout_sessions!inner(performed_at, day_name)",
-    );
+    ).eq("session.user_id",user.id).eq("completed",true).not("session.completed_at","is",null).throwOnError();
 
   type Row = {
     exercise_name: string | null;
@@ -45,7 +45,8 @@ export async function GET() {
     "rir",
   ];
   const esc = (v: unknown) => {
-    const s = v == null ? "" : String(v);
+    const raw = v == null ? "" : String(v);
+    const s = typeof v === "string" && /^[=+@\-\t\r]/.test(raw) ? "'"+raw : raw;
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
 

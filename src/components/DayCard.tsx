@@ -98,7 +98,7 @@ export function DayCard({
       }}
       className="card"
     >
-      <header className="flex items-center justify-between gap-3 border-b border-line px-4 py-4 sm:px-5">
+      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-line px-4 py-4 sm:px-5">
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
           {sortable && (
             <DragHandle attributes={attributes} listeners={listeners} />
@@ -140,7 +140,7 @@ export function DayCard({
             {exercises.length === 1 ? t("routine.exercise") : t("routine.exercises")}
           </span>
         </div>
-        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <form action={setDayWeekday}>
             <input type="hidden" name="id" value={day.id} />
             <input type="hidden" name="routine_id" value={routineId} />
@@ -149,7 +149,7 @@ export function DayCard({
               defaultValue={day.weekday ?? ""}
               onChange={(e) => e.currentTarget.form?.requestSubmit()}
               title={t("plan.weekdayHint")}
-              className="rounded-lg border border-line bg-canvas px-1.5 py-1 text-xs text-muted focus:outline-none"
+              className="min-h-11 rounded-lg border border-line bg-canvas px-1.5 py-1 text-xs text-muted focus:outline-none"
             >
               <option value="">{t("plan.noDay")}</option>
               {WEEKDAY_KEYS.map((k, i) => (
@@ -159,16 +159,16 @@ export function DayCard({
               ))}
             </select>
           </form>
-          {exercises.length > 0 && (
+          {day.day_type !== "rest" && exercises.length > 0 && (
             <form action={startWorkout}>
               <input type="hidden" name="routine_id" value={routineId} />
               <input type="hidden" name="day_id" value={day.id} />
               <input type="hidden" name="day_name" value={day.name} />
               <button
                 type="submit"
-                className="rounded-lg bg-emerald-500/90 px-3 py-1.5 text-sm font-semibold text-white transition hover:bg-emerald-500"
+                className="btn-primary px-4 text-sm"
               >
-                ▶ {t("routine.start")}
+                {t("routine.start")} →
               </button>
             </form>
           )}

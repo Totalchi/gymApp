@@ -1,7 +1,12 @@
+import { GraduationCap, FolderPlus } from "lucide-react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { Header } from "@/components/Header";
-import { getT } from "@/lib/serverLang";
+import { redirect } from "next/navigation";
+import { WeightArt } from "@/components/WeightArt";
+import { Submit } from "@/components/Submit";
+import { gymDay, gymZone, trainingWeek, trainingStreak, volumeOf } from "@/lib/training";
+import { getT, getUnit } from "@/lib/serverLang";
 import {
   createRoutine,
   deleteRoutine,
@@ -10,10 +15,10 @@ import {
   deleteFolder,
   setRoutineFolder,
 } from "@/app/routines/actions";
-import { startWorkout, startEmptyWorkout } from "@/app/workout/actions";
+import { startWorkout, startEmptyWorkout, repeatWorkout } from "@/app/workout/actions";
 import { StartRoutineButton } from "@/components/StartRoutineButton";
 import { ConfirmButton } from "@/components/ConfirmButton";
-import { DAY_TYPE_COLORS, DAY_TYPE_LABELS, type DayType } from "@/lib/types";
+import { DAY_TYPE_LABELS, type DayType } from "@/lib/types";
 
 interface RoutineRow {
   id: string;
@@ -21,7 +26,13 @@ interface RoutineRow {
   description: string | null;
   folder_id: string | null;
   assigned_by: string | null;
-  routine_days: { id: string; name: string; day_type: DayType; day_order: number }[];
+  routine_days: {
+    id: string;
+    name: string;
+    day_type: DayType;
+    day_order: number;
+    weekday: number | null;
+  }[];
 }
 
 function RoutineCard({
@@ -39,13 +50,16 @@ function RoutineCard({
       <Link href={`/routines/${r.id}`} className="flex-1">
         {r.assigned_by && (
           <span className="mb-1 inline-block rounded-full bg-primary/15 px-2 py-0.5 text-[11px] font-medium text-primary ring-1 ring-primary/30">
-            🧑‍🏫 {t("dash.fromCoach")}
+            <GraduationCap
+              aria-hidden="true"
+              size={18}
+              className="inline-block align-text-bottom"
+            />{" "}
+            {t("dash.fromCoach")}
           </span>
         )}
         <h3 className="text-lg font-semibold group-hover:text-primary">{r.name}</h3>
-        {r.description && (
-          <p className="mt-1 line-clamp-2 text-sm text-muted">{r.description}</p>
-        )}
+        {r.description && <p className="mt-1 line-clamp-2 text-sm text-muted">{r.description}</p>}
         <div className="mt-3 flex flex-wrap gap-1.5">
           {dayTypes.length === 0 ? (
             <span className="text-xs text-faint">{t("dash.noDays")}</span>
@@ -53,7 +67,7 @@ function RoutineCard({
             dayTypes.map((d) => (
               <span
                 key={d}
-                className={`rounded-full px-2 py-0.5 text-xs font-medium ring-1 ${DAY_TYPE_COLORS[d]}`}
+                className="rounded-md bg-surface2 px-2 py-1 text-xs font-medium text-muted"
               >
                 {DAY_TYPE_LABELS[d]}
               </span>
@@ -111,103 +125,141 @@ function RoutineCard({
 
 export default async function DashboardPage() {
   const supabase = await createClient();
-  const { t, lang } = await getT();
-  const loc = lang === "en" ? "en-US" : "nl-NL";
-
-  // Vandaag op het programma (dagen gekoppeld aan de huidige weekdag).
-  const todayIdx = (new Date().getDay() + 6) % 7; // 0 = maandag
-
-  // Alle queries parallel (ze leunen op RLS, niet op user.id) — sneller.
   const [
     {
       data: { user },
     },
+    { t, lang },
+    unit,
+  ] = await Promise.all([supabase.auth.getUser(), getT(), getUnit()]);
+  if (!user) redirect("/login");
+  const loc = lang === "en" ? "en-GB" : "nl-BE";
+  const now = new Date();
+  const today = gymDay(now);
+  const week = trainingWeek(today);
+  const todayIdx = week.indexOf(today);
+  const [
     { data: routines },
     { data: folders },
-    { data: todayDays },
-    { data: sessionDatesRaw },
+    { data: sessions },
     { data: profile },
     { data: totalsRows },
+    { data: active },
   ] = await Promise.all([
-    supabase.auth.getUser(),
     supabase
       .from("routines")
-      .select("id, name, description, created_at, folder_id, assigned_by, routine_days(id, name, day_type, day_order)")
+      .select(
+        "id, name, description, created_at, folder_id, assigned_by, routine_days(id, name, day_type, day_order, weekday)",
+      )
+      .eq("user_id", user.id)
       .order("created_at", { ascending: false }),
     supabase
       .from("routine_folders")
       .select("id, name")
+      .eq("user_id", user.id)
       .order("position")
       .order("name"),
     supabase
-      .from("routine_days")
-      .select("id, name, day_type, routine_id")
-      .eq("weekday", todayIdx),
-    // Alleen datums (licht) — voor streak + 'deze week'. Enkel afgeronde workouts.
+      .from("workout_sessions")
+      .select("id, day_id, day_name, performed_at")
+      .eq("user_id", user.id)
+      .not("completed_at", "is", null)
+      .order("performed_at", { ascending: false }),
+    supabase.from("profiles").select("role, display_name").eq("id", user.id).maybeSingle(),
+    supabase.rpc("user_workout_totals"),
     supabase
       .from("workout_sessions")
-      .select("performed_at, user_id")
-      .not("completed_at", "is", null),
-    supabase.from("profiles").select("role, display_name").maybeSingle(),
-    // Totalen server-side berekend (snel, weinig data).
-    supabase.rpc("user_workout_totals"),
+      .select("id, day_id, day_name, performed_at")
+      .eq("user_id", user.id)
+      .is("completed_at", null)
+      .order("performed_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
   ]);
   const isCoach = profile?.role === "coach";
-  // Alleen je EIGEN sessies (RLS laat ook gedeelde workouts van gevolgden door).
-  const sessionDates = (
-    (sessionDatesRaw ?? []) as { performed_at: string; user_id: string }[]
-  ).filter((s) => s.user_id === user?.id);
-
-  let totalWorkouts = sessionDates.length;
-  let totalSets = 0;
-  let totalVolume = 0;
-  const totals = (totalsRows as { workouts: number; sets: number; volume: number }[] | null)?.[0];
-  if (totals) {
-    totalWorkouts = Number(totals.workouts) || 0;
-    totalSets = Number(totals.sets) || 0;
-    totalVolume = Number(totals.volume) || 0;
-  } else {
-    // Fallback vóór migratie 0020: tel client-side.
-    const { data: fb } = await supabase
+  const dates = (sessions ?? []).map((s) => gymDay(s.performed_at));
+  const streak = trainingStreak(new Set(dates), today);
+  const thisWeek = dates.filter((d) => week.includes(d)).length;
+  const totals = totalsRows?.[0];
+  const totalWorkouts = Number(totals?.workouts ?? dates.length);
+  let totalSets = Number(totals?.sets ?? 0);
+  let totalVolume = Number(totals?.volume ?? 0);
+  if (!totals) {
+    const { data } = await supabase
       .from("workout_sessions")
-      .select("workout_sets(weight, reps)");
-    for (const s of fb ?? []) {
-      for (const set of (s.workout_sets ?? []) as { weight: number | null; reps: number | null }[]) {
-        totalVolume += (set.weight ?? 0) * (set.reps ?? 0);
-        totalSets += 1;
-      }
+      .select("workout_sets(weight,reps,completed,unilateral)")
+      .eq("user_id", user.id)
+      .not("completed_at", "is", null);
+    for (const session of data ?? []) {
+      const sets = session.workout_sets.filter((s) => s.completed);
+      totalSets += sets.length;
+      totalVolume += volumeOf(sets);
     }
   }
 
-  const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
-  const thisWeek = sessionDates.filter(
-    (s) => new Date(s.performed_at).getTime() >= weekAgo,
-  ).length;
-
-  const days = new Set(
-    sessionDates.map((s) => new Date(s.performed_at).toISOString().slice(0, 10)),
+  const firstName = profile?.display_name?.trim().split(/\s+/)[0] ?? "";
+  const hour = Number(
+    now.toLocaleString("nl-BE", { hour: "2-digit", hourCycle: "h23", timeZone: gymZone }),
   );
-  let streak = 0;
-  const cur = new Date();
-  if (!days.has(cur.toISOString().slice(0, 10))) cur.setDate(cur.getDate() - 1);
-  while (days.has(cur.toISOString().slice(0, 10))) {
-    streak += 1;
-    cur.setDate(cur.getDate() - 1);
-  }
-
-  const firstName = (profile?.display_name || "").trim().split(" ")[0] || "";
-  const hour = new Date().getHours();
-  const greetKey = hour < 6 ? "greet.night" : hour < 12 ? "greet.morning" : hour < 18 ? "greet.afternoon" : "greet.evening";
-
+  const greetKey =
+    hour < 6
+      ? "greet.night"
+      : hour < 12
+        ? "greet.morning"
+        : hour < 18
+          ? "greet.afternoon"
+          : "greet.evening";
   const stats = [
-    { label: t("dash.workouts"), value: totalWorkouts, href: "/history", icon: "🏋️", tint: "text-blue-300", ring: "ring-blue-500/25", bg: "bg-blue-500/10" },
-    { label: t("dash.thisWeek"), value: thisWeek, href: "/history", icon: "📅", tint: "text-sky-300", ring: "ring-sky-500/25", bg: "bg-sky-500/10" },
-    { label: t("dash.streak"), value: streak, href: "/achievements", icon: "🔥", tint: "text-amber-300", ring: "ring-amber-500/25", bg: "bg-amber-500/10" },
-    { label: t("dash.setsLogged"), value: totalSets, href: "/history", icon: "✅", tint: "text-emerald-300", ring: "ring-emerald-500/25", bg: "bg-emerald-500/10" },
-    { label: t("dash.totalVolume"), value: `${Math.round(totalVolume).toLocaleString()} kg`, href: "/stats", icon: "📊", tint: "text-violet-300", ring: "ring-violet-500/25", bg: "bg-violet-500/10" },
+    { label: t("dash.workouts"), value: totalWorkouts, href: "/history" },
+    { label: t("dash.setsLogged"), value: totalSets.toLocaleString(loc), href: "/progress" },
+    {
+      label: t("dash.totalVolume"),
+      value: Math.round(totalVolume).toLocaleString(loc) + " " + unit,
+      href: "/stats",
+    },
+    { label: t("dash.streak"), value: streak, href: "/achievements" },
   ];
-
   const all = (routines as RoutineRow[]) ?? [];
+  const plans = all.flatMap((r) => r.routine_days.map((d) => ({ ...d, routine: r })));
+  const scheduled = plans.filter((d) => d.weekday === todayIdx);
+  const doneToday = new Set(sessions?.filter((_, i) => dates[i] === today).map((s) => s.day_id));
+  const upcoming = scheduled.filter(
+    (d) => d.day_type !== "rest" && d.id !== active?.day_id && !doneToday.has(d.id),
+  );
+  const plan = upcoming[0];
+  const last = sessions?.[0];
+  const finishedToday = dates[0] === today;
+  const repeat = !plan && !scheduled.length && last && dates[0] !== today;
+  const headline =
+    active?.day_name ??
+    plan?.name ??
+    (repeat ? last.day_name : null) ??
+    (dates[0] === today ? t("home.finished") : scheduled.length ? t("home.rest") : t("home.free"));
+  const label = active
+    ? t("wk.inProgress")
+    : plan
+      ? plan.routine.name
+      : repeat
+        ? t("home.last")
+        : t("plan.today");
+  const startDay = (d: typeof plan, primary: boolean) => (
+    <form action={startWorkout}>
+      <input type="hidden" name="routine_id" value={d.routine.id} />
+      <input type="hidden" name="day_id" value={d.id} />
+      <input type="hidden" name="day_name" value={d.name} />
+      <Submit className={primary ? "hero-action" : "btn-ghost text-sm"}>
+        {t("routine.start")} →
+      </Submit>
+    </form>
+  );
+  const free = (primary: boolean) => (
+    <form action={startEmptyWorkout}>
+      <input type="hidden" name="day_name" value={t("home.free")} />
+      <Submit className={primary ? "hero-action" : "min-h-11 text-sm font-medium text-primary"}>
+        {primary ? t("wk.startWorkout") + " →" : "+ " + t("home.free")}
+      </Submit>
+    </form>
+  );
   const folderList = folders ?? [];
   const sections = [
     ...folderList.map((f) => ({
@@ -227,109 +279,155 @@ export default async function DashboardPage() {
   return (
     <>
       <Header email={user?.email} />
-      <main className="mx-auto max-w-5xl px-4 py-8">
-        <div className="mb-6">
-          <p className="text-sm font-medium text-faint">
-            {new Date().toLocaleDateString(loc, { weekday: "long", day: "numeric", month: "long" })}
-          </p>
-          <h1 className="mt-0.5 text-3xl font-bold tracking-tight">
-            {t(greetKey)}{firstName ? `, ${firstName}` : ""} 👋
-          </h1>
-        </div>
-
-        {/* Snelle start zonder schema (Hevy-stijl) */}
-        <form action={startEmptyWorkout} className="mb-8">
-          <button
-            type="submit"
-            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 px-5 py-3.5 font-semibold text-white shadow-[var(--shadow)] transition hover:opacity-90 active:scale-[0.99]"
-          >
-            ⚡ {t("dash.startEmpty")}
-          </button>
-        </form>
-
-        {/* Vandaag op het programma */}
-        {todayDays && todayDays.length > 0 && (
-          <div className="mb-8">
-            <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-faint">
-              {t("plan.today")}
-            </h2>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {(todayDays as { id: string; name: string; day_type: DayType; routine_id: string }[]).map(
-                (d) => (
-                  <div
-                    key={d.id}
-                    className="flex items-center justify-between gap-3 rounded-2xl border border-primary/30 bg-gradient-to-br from-primary/10 to-transparent p-4 shadow-[var(--shadow)]"
-                  >
-                    <div className="min-w-0">
-                      <span
-                        className={`mb-1 inline-block rounded-full px-2 py-0.5 text-xs font-medium ring-1 ${DAY_TYPE_COLORS[d.day_type]}`}
-                      >
-                        {DAY_TYPE_LABELS[d.day_type]}
-                      </span>
-                      <p className="truncate font-semibold">{d.name}</p>
-                    </div>
-                    <form action={startWorkout}>
-                      <input type="hidden" name="routine_id" value={d.routine_id} />
-                      <input type="hidden" name="day_id" value={d.id} />
-                      <input type="hidden" name="day_name" value={d.name} />
-                      <button
-                        type="submit"
-                        className="shrink-0 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90"
-                      >
-                        ▶ {t("routine.start")}
-                      </button>
-                    </form>
-                  </div>
-                ),
-              )}
+      <main className="mx-auto max-w-5xl px-4 py-6">
+        <p className="text-sm font-medium text-muted first-letter:uppercase">
+          {now.toLocaleDateString(loc, {
+            weekday: "long",
+            day: "numeric",
+            month: "long",
+            timeZone: gymZone,
+          })}
+        </p>
+        <h1 className="mt-1 mb-5 text-3xl font-bold break-words">
+          {t(greetKey)}
+          {firstName && ", " + firstName}
+        </h1>
+        <div className="grid gap-4 md:grid-cols-[1.4fr_1fr]">
+          <section className="training-hero">
+            <WeightArt />
+            <div className="relative flex h-full w-[68%] flex-col items-start">
+              <p className="max-w-full truncate text-xs font-semibold tracking-widest text-blue-200 uppercase">
+                {label}
+              </p>
+              <h2 className="mt-2 mb-5 text-3xl font-bold leading-tight break-words sm:text-4xl">
+                {headline}
+              </h2>
+              <div className="mt-auto">
+                {active ? (
+                  <Link className="hero-action" href={`/workout/${active.id}`}>
+                    {t("home.resume")} →
+                  </Link>
+                ) : plan ? (
+                  startDay(plan, true)
+                ) : repeat ? (
+                  <form action={repeatWorkout}>
+                    <input type="hidden" name="id" value={last.id} />
+                    <Submit className="hero-action">{t("hist.repeat")} →</Submit>
+                  </form>
+                ) : finishedToday && last ? (
+                  <Link className="hero-action" href={`/workout/${last.id}/done`}>
+                    {t("log.summary")} →
+                  </Link>
+                ) : scheduled.length ? (
+                  <Link className="hero-action" href="/progress">
+                    {t("nav.progress")} →
+                  </Link>
+                ) : (
+                  free(true)
+                )}
+              </div>
             </div>
+          </section>
+          <section className="card-flat flex flex-col justify-center px-4 py-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-semibold">{t("dash.thisWeek")}</h2>
+              <Link className="py-2 text-sm font-semibold text-primary" href="/history">
+                {thisWeek} {thisWeek === 1 ? "workout" : "workouts"} →
+              </Link>
+            </div>
+            <div className="my-3 grid grid-cols-7 gap-1">
+              {week.map((date, i) => {
+                const session = sessions?.[dates.indexOf(date)];
+                const day = plans.find((d) => d.weekday === i && d.day_type !== "rest");
+                const d = new Date(date);
+                const content = (
+                  <>
+                    <span className="text-xs text-muted">
+                      {d.toLocaleDateString(loc, { weekday: "short", timeZone: "UTC" }).slice(0, 2)}
+                    </span>
+                    <span
+                      className={`grid size-8 place-items-center rounded-full text-sm font-semibold ${session ? "bg-primary text-primary-fg" : date === today ? "ring-2 ring-primary" : ""}`}
+                    >
+                      {d.getUTCDate()}
+                    </span>
+                    <span
+                      className={`size-1 rounded-full ${day && !session ? "bg-primary" : ""}`}
+                    />
+                  </>
+                );
+                const cls = "flex flex-col items-center gap-1 rounded-xl py-1";
+                const href = session
+                  ? "/workout/" + session.id + "/done"
+                  : day
+                    ? "/routines/" + day.routine.id
+                    : null;
+                return href ? (
+                  <Link
+                    key={date}
+                    href={href}
+                    className={cls + " hover:bg-surface2"}
+                    aria-label={date + " " + (session?.day_name ?? day?.name)}
+                  >
+                    {content}
+                  </Link>
+                ) : (
+                  <div key={date} className={cls}>
+                    {content}
+                  </div>
+                );
+              })}
+            </div>
+            <div className="flex items-center justify-between text-xs text-muted">
+              <span className="flex items-center gap-1.5">
+                <i className="size-2.5 rounded-full bg-primary" />
+                {t("home.done")}
+              </span>
+              <span className="flex items-center gap-1.5">
+                <i className="size-1 rounded-full bg-primary" />
+                {t("home.planned")}
+              </span>
+              <Link href="/stats" className="font-semibold text-primary">
+                {t("nav.stats")} →
+              </Link>
+            </div>
+          </section>
+        </div>
+        {upcoming.slice(active ? 0 : 1).map((d) => (
+          <div key={d.id} className="mt-3 flex items-center justify-between gap-2 card-flat p-3">
+            <span className="truncate">{d.name}</span>
+            {startDay(d, false)}
+          </div>
+        ))}
+        <div className="my-2 flex flex-wrap items-center justify-between gap-2">
+          {(active || plan || repeat || finishedToday || scheduled.length > 0) && free(false)}
+          <Link
+            className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-primary"
+            href="/templates"
+          >
+            {t("nav.programs")} →
+          </Link>
+        </div>
+        {totalWorkouts > 0 && (
+          <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {stats.map((s) => (
+              <Link key={s.href} href={s.href} className="card-flat p-3 hover:border-primary">
+                <p className="text-lg font-bold tabular-nums sm:text-xl">{s.value}</p>
+                <p className="text-xs text-muted">{s.label}</p>
+              </Link>
+            ))}
           </div>
         )}
-
-        {totalWorkouts > 0 && (
-        <div className="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-5">
-          {stats.map((s) => (
-            <Link
-              key={s.label}
-              href={s.href}
-              className="card group flex flex-col gap-2 p-4 transition hover:-translate-y-0.5 hover:border-primary/40"
-            >
-              <span
-                className={`flex h-9 w-9 items-center justify-center rounded-xl text-base ring-1 ${s.bg} ${s.ring}`}
-              >
-                {s.icon}
-              </span>
-              <div>
-                <p className={`text-2xl font-bold tabular-nums ${s.tint}`}>{s.value}</p>
-                <p className="mt-0.5 text-xs text-faint">{s.label}</p>
-              </div>
-            </Link>
-          ))}
-        </div>
-        )}
-
+        <h2 className="mb-3 text-xl font-bold">{t("dash.title")}</h2>
         {/* Nieuw schema (inklapbaar zodat het dashboard rustig blijft) */}
-        <details className="group mb-6 overflow-hidden card-flat">
+        <details className="group mb-4 overflow-hidden card-flat">
           <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-4 font-semibold">
-            <span>➕ {t("dash.newSchema")}</span>
+            <span>+ {t("dash.newSchema")}</span>
             <span className="text-faint transition group-open:rotate-180">⌄</span>
           </summary>
           <form action={createRoutine} className="flex flex-col gap-3 px-5 pb-5 sm:flex-row">
-            <input
-              name="name"
-              required
-              placeholder={t("dash.namePh")}
-              className="flex-1 input"
-            />
-            <input
-              name="description"
-              placeholder={t("dash.descPh")}
-              className="flex-1 input"
-            />
-            <button
-              type="submit"
-              className="btn-primary"
-            >
+            <input name="name" required placeholder={t("dash.namePh")} className="flex-1 input" />
+            <input name="description" placeholder={t("dash.descPh")} className="flex-1 input" />
+            <button type="submit" className="btn-primary">
               {t("dash.create")}
             </button>
           </form>
@@ -337,7 +435,6 @@ export default async function DashboardPage() {
 
         {all.length === 0 ? (
           <div className="card-flat p-6 text-center">
-            <div className="text-4xl">👋</div>
             <h2 className="mt-2 text-xl font-bold">{t("onb.title")}</h2>
             <p className="mt-1 text-sm text-muted">{t("onb.sub")}</p>
             <div className="mt-4 grid gap-3 text-left sm:grid-cols-3">
@@ -351,17 +448,21 @@ export default async function DashboardPage() {
               ))}
             </div>
             <div className="mt-5">
-              <Link
-                href="/templates"
-                className="inline-block btn-primary px-6 py-3"
-              >
+              <Link href="/templates" className="inline-block btn-primary px-6 py-3">
                 {t("onb.useTemplate")}
               </Link>
               <p className="mt-2 text-xs text-faint">{t("onb.or")}</p>
             </div>
             {isCoach && (
               <div className="mt-5 rounded-xl border border-primary/40 bg-primary/5 p-4 text-left">
-                <p className="text-sm font-medium">🧑‍🏫 {t("onb.coachTitle")}</p>
+                <p className="text-sm font-medium">
+                  <GraduationCap
+                    aria-hidden="true"
+                    size={18}
+                    className="inline-block align-text-bottom"
+                  />{" "}
+                  {t("onb.coachTitle")}
+                </p>
                 <p className="mt-1 text-xs text-muted">{t("onb.coachSub")}</p>
                 <Link
                   href="/coach"
@@ -375,7 +476,7 @@ export default async function DashboardPage() {
         ) : folderList.length === 0 ? (
           /* Geen mappen: gewoon een nette lijst */
           <>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {all.map((r) => (
                 <RoutineCard key={r.id} r={r} folders={folderList} t={t} />
               ))}
@@ -383,7 +484,14 @@ export default async function DashboardPage() {
             {all.length >= 2 && (
               <details className="group mt-6 card-flat">
                 <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-sm text-muted">
-                  <span>🗂 {t("dash.addFolder")}</span>
+                  <span>
+                    <FolderPlus
+                      aria-hidden="true"
+                      size={18}
+                      className="inline-block align-text-bottom"
+                    />{" "}
+                    {t("dash.addFolder")}
+                  </span>
                   <span className="text-faint transition group-open:rotate-180">⌄</span>
                 </summary>
                 <div className="px-4 pb-4">
@@ -395,10 +503,7 @@ export default async function DashboardPage() {
                       placeholder={t("dash.folderPh")}
                       className="flex-1 input py-2 text-sm"
                     />
-                    <button
-                      type="submit"
-                      className="btn-primary px-4 py-2 text-sm"
-                    >
+                    <button type="submit" className="btn-primary px-4 py-2 text-sm">
                       {t("dash.addFolder")}
                     </button>
                   </form>
@@ -412,10 +517,7 @@ export default async function DashboardPage() {
             {sections.map((section) => (
               <div key={section.id ?? "none"}>
                 <div className="mb-3 flex items-center gap-2">
-                  <h2 className="font-semibold text-muted">
-                    {section.id ? "📁 " : ""}
-                    {section.name}
-                  </h2>
+                  <h2 className="font-semibold text-muted">{section.name}</h2>
                   <span className="text-xs text-faint">{section.items.length}</span>
                   {section.deletable && (
                     <form action={deleteFolder} className="ml-auto">
@@ -434,7 +536,7 @@ export default async function DashboardPage() {
                 {section.items.length === 0 ? (
                   <p className="text-sm text-faint">{t("dash.folderEmpty")}</p>
                 ) : (
-                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                     {section.items.map((r) => (
                       <RoutineCard key={r.id} r={r} folders={folderList} t={t} />
                     ))}
@@ -445,7 +547,14 @@ export default async function DashboardPage() {
 
             <details className="group card-flat">
               <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-sm text-muted">
-                <span>🗂 {t("dash.addFolder")}</span>
+                <span>
+                  <FolderPlus
+                    aria-hidden="true"
+                    size={18}
+                    className="inline-block align-text-bottom"
+                  />{" "}
+                  {t("dash.addFolder")}
+                </span>
                 <span className="text-faint transition group-open:rotate-180">⌄</span>
               </summary>
               <div className="px-4 pb-4">
@@ -456,10 +565,7 @@ export default async function DashboardPage() {
                     placeholder={t("dash.folderPh")}
                     className="flex-1 input py-2 text-sm"
                   />
-                  <button
-                    type="submit"
-                    className="btn-primary px-4 py-2 text-sm"
-                  >
+                  <button type="submit" className="btn-primary px-4 py-2 text-sm">
                     {t("dash.addFolder")}
                   </button>
                 </form>

@@ -33,7 +33,7 @@ export default async function GoalsPage() {
   // Beste geschat 1RM per gelogde oefening.
   const { data: setsData } = await supabase
     .from("workout_sets")
-    .select("exercise_id, exercise_name, weight, reps, rir, set_type");
+    .select("exercise_id, exercise_name, weight, reps, rir, set_type,session:workout_sessions!inner(user_id,completed_at)").eq("session.user_id",user?.id ?? "").eq("completed",true).not("session.completed_at","is",null);
   const best1rm: Record<string, number> = {};
   const nameById: Record<string, string> = {};
   for (const s of (setsData ?? []) as {

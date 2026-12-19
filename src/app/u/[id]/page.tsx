@@ -1,3 +1,4 @@
+import { Dumbbell } from "lucide-react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { Header } from "@/components/Header";
@@ -61,7 +62,7 @@ export default async function ProfilePage({
       .maybeSingle(),
     supabase
       .from("workout_sessions")
-      .select("id, day_name, performed_at, workout_sets(weight, reps, unilateral)")
+      .select("id, day_name, performed_at, workout_sets(weight, reps, unilateral, completed)")
       .eq("user_id", id)
       .eq("shared", true)
       .not("completed_at", "is", null)
@@ -130,11 +131,11 @@ export default async function ProfilePage({
         </div>
 
         {!sessions || sessions.length === 0 ? (
-          <EmptyState icon="🏋️" title={t("social.noWorkouts")} />
+          <EmptyState icon={<Dumbbell size={32}/>} title={t("social.noWorkouts")} />
         ) : (
           <div className="space-y-2">
             {sessions.map((s) => {
-              const sets = (s.workout_sets ?? []) as { weight: number | null; reps: number | null; unilateral: boolean | null }[];
+              const sets = (s.workout_sets ?? []).filter(set=>set.completed) as { weight: number | null; reps: number | null; unilateral: boolean | null }[];
               const vol = sets.reduce((n, x) => n + (x.weight ?? 0) * (x.reps ?? 0) * (x.unilateral ? 2 : 1), 0);
               return (
                 <Link

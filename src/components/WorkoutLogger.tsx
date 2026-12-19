@@ -1,6 +1,24 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  ArrowLeft,
+  Calculator,
+  Check,
+  ChevronDown,
+  CircleCheck,
+  Cloud,
+  CloudOff,
+  Dumbbell,
+  Ellipsis,
+  Pause,
+  Play,
+  Timer,
+  RotateCcw,
+  ZoomIn,
+} from "lucide-react";
+import { validPerformedSet, volumeOf } from "@/lib/training";
 import Image from "next/image";
 import Link from "next/link";
 import { autosaveWorkout, saveWorkout } from "@/app/workout/actions";
@@ -27,6 +45,7 @@ interface Group {
   name: string;
   image: string | null;
   restSeconds: number | null;
+  instruction?: string;
   previous: { weight: number | null; reps: number | null }[];
   suggestion: ProgressionSuggestion | null;
   unilateral: boolean;
@@ -39,6 +58,7 @@ export interface LoggerInitialGroup {
   name: string;
   image: string | null;
   restSeconds: number | null;
+  instruction?: string;
   previous: { weight: number | null; reps: number | null }[];
   suggestion?: ProgressionSuggestion | null;
   unilateral?: boolean;
@@ -105,11 +125,17 @@ export function WorkoutLogger({
   dayName,
   initialGroups,
   initialNotes,
+  editing,
+  initialDuration,
+  performedAt,
 }: {
   sessionId: string;
   dayName: string;
   initialGroups: LoggerInitialGroup[];
   initialNotes: string;
+  editing: boolean;
+  initialDuration: number;
+  performedAt: string;
 }) {
   const [groups, setGroups] = useState<Group[]>(() =>
     initialGroups.map((g) => ({
@@ -117,6 +143,7 @@ export function WorkoutLogger({
       name: g.name,
       image: g.image,
       restSeconds: g.restSeconds ?? null,
+      instruction: g.instruction,
       previous: g.previous,
       suggestion: g.suggestion ?? null,
       unilateral: g.unilateral ?? false,
@@ -132,7 +159,12 @@ export function WorkoutLogger({
     })),
   );
   const [notes, setNotes] = useState(initialNotes);
-  const [pending, startTransition] = useTransition();
+  const router = useRouter();
+  const [pending, setPending] = useState(false);
+  const [duration, setDuration] = useState("");
+  const [failed, setFailed] = useState(false);
+  const [undo, setUndo] = useState<Group[] | null>(null);
+  const review = useRef<HTMLDialogElement>(null);
   const [showPlates, setShowPlates] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
   const [swapIdx, setSwapIdx] = useState<number | null>(null);
@@ -147,6 +179,7 @@ export function WorkoutLogger({
   }
 
   function moveGroup(gi: number, dir: -1 | 1) {
+    setUndo(null);
     setGroups((prev) => {
       const ni = gi + dir;
       if (ni < 0 || ni >= prev.length) return prev;
@@ -158,6 +191,7 @@ export function WorkoutLogger({
   }
 
   function removeGroup(gi: number) {
+    setUndo(groups);
     setGroups((prev) => prev.filter((_, i) => i !== gi));
     closeMenu();
   }
@@ -174,16 +208,26 @@ export function WorkoutLogger({
   }
 
   function swapExercise(ex: Exercise) {
+    setUndo(groups);
     setGroups((prev) =>
       prev.map((g, i) =>
         i !== swapIdx
           ? g
           : {
               ...g,
+              sets: g.sets.map(() => ({
+                reps: "",
+                weight: "",
+                rir: "",
+                oneRm: "",
+                setType: "normal" as const,
+                completed: false,
+              })),
               exerciseId: ex.id,
               name: ex.name,
               image: ex.image_urls?.[0] ?? null,
               restSeconds: null,
+              instruction: undefined,
               previous: [],
               suggestion: null,
               unilateral: false,
@@ -192,9 +236,37 @@ export function WorkoutLogger({
       ),
     );
     setSwapIdx(null);
+    void loadPrevious(ex.id);
+  }
+
+  // Also make previous values available in a free workout, without
+  // overwriting any inputs while the request is in flight.
+  async function loadPrevious(exerciseId: string) {
+    const supabase = createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return;
+    const { data } = await supabase
+      .from("workout_sessions")
+      .select("workout_sets!inner(weight,reps,set_number)")
+      .eq("user_id", user.id)
+      .not("completed_at", "is", null)
+      .lt("performed_at", performedAt)
+      .eq("workout_sets.exercise_id", exerciseId)
+      .eq("workout_sets.completed", true)
+      .neq("workout_sets.set_type", "warmup")
+      .order("performed_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (!data || finishing.current) return;
+    const previous = data.workout_sets.sort((a, b) => a.set_number - b.set_number);
+    setGroups((prev) => prev.map((g) => (g.exerciseId === exerciseId ? { ...g, previous } : g)));
   }
 
   function addExercise(ex: Exercise) {
+    void loadPrevious(ex.id);
+    setUndo(null);
     setGroups((prev) => [
       ...prev,
       {
@@ -206,9 +278,7 @@ export function WorkoutLogger({
         suggestion: null,
         unilateral: false,
         repTarget: null,
-        sets: [
-          { reps: "", weight: "", oneRm: "", rir: "", setType: "normal", completed: false },
-        ],
+        sets: [{ reps: "", weight: "", oneRm: "", rir: "", setType: "normal", completed: false }],
       },
     ]);
   }
@@ -219,99 +289,130 @@ export function WorkoutLogger({
   // Elke wijziging gaat meteen naar localStorage en (met een korte vertraging)
   // naar de server. Bij het heropenen van de sessie wordt de draft hersteld.
   const draftKey = `gymapp-workout-draft-${sessionId}`;
-  const firstRunRef = useRef(true);
-  const dirtyRef = useRef(false);
-  const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const groupsRef = useRef(groups);
-  const notesRef = useRef(notes);
-  groupsRef.current = groups;
-  notesRef.current = notes;
+  const [sync, setSync] = useState<"saved" | "saving" | "retry" | "local">("saved");
+  const [ready, setReady] = useState(false);
+  const [localError, setLocalError] = useState(false);
+  const initial = useRef({ groups, notes });
+  const dirty = useRef(false);
+  const saving = useRef<Promise<void> | null>(null);
+  const finishing = useRef(false);
+  const latest = useRef({ groups, notes });
+  const revision = useRef(0);
+  const startKey = `gymapp-workout-start-${sessionId}`;
+  const startMs = useRef(Date.parse(performedAt));
+  const [elapsed, setElapsed] = useState(initialDuration);
 
-  // Herstel de draft bij het openen (na een reload of geheugen-kill).
   useEffect(() => {
     try {
       purgeOldDrafts();
       const raw = localStorage.getItem(draftKey);
       if (raw) {
-        const draft = JSON.parse(raw) as { groups?: Group[]; notes?: string };
-        if (Array.isArray(draft.groups) && draft.groups.length) setGroups(draft.groups);
-        if (typeof draft.notes === "string") setNotes(draft.notes);
+        const draft = JSON.parse(raw);
+        if (Array.isArray(draft.groups) && Boolean(draft.editing) === editing) {
+          setGroups(draft.groups);
+          setNotes(draft.notes ?? "");
+        }
       }
-    } catch {}
-  }, [draftKey]);
+      const start = Number(localStorage.getItem(startKey));
+      if (start > 0 && start <= Date.now()) startMs.current = start;
+    } catch {
+      setLocalError(true);
+    }
+    setReady(true);
+    if (editing) return;
+    function tick() {
+      setElapsed(Math.max(0, Math.floor((Date.now() - startMs.current) / 1000)));
+    }
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [draftKey, editing, startKey]);
 
-  function flushAutosave() {
-    if (!dirtyRef.current) return;
-    dirtyRef.current = false;
-    if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
-    autosaveTimerRef.current = null;
-    void autosaveWorkout(sessionId, flattenGroups(groupsRef.current), notesRef.current);
+  function flush() {
+    if (!dirty.current || saving.current || finishing.current || editing) return;
+    const generation = revision.current;
+    const snapshot = latest.current;
+    setSync("saving");
+    saving.current = autosaveWorkout(sessionId, flattenGroups(snapshot.groups), snapshot.notes)
+      .then(() => {
+        if (generation !== revision.current) return;
+        dirty.current = false;
+        try {
+          localStorage.removeItem(draftKey);
+        } catch {}
+        setSync("saved");
+      })
+      .catch(() => {
+        setSync("retry");
+      })
+      .finally(() => {
+        saving.current = null;
+        if (generation !== revision.current) flush();
+      });
   }
 
-  // Bij elke wijziging: direct lokaal bewaren + server-autosave inplannen.
   useEffect(() => {
-    if (firstRunRef.current) {
-      firstRunRef.current = false;
+    if (
+      !ready ||
+      (revision.current === 0 &&
+        groups === initial.current.groups &&
+        notes === initial.current.notes)
+    )
       return;
-    }
+    latest.current = { groups, notes };
+    revision.current++;
+    dirty.current = true;
     try {
-      localStorage.setItem(draftKey, JSON.stringify({ groups, notes, at: Date.now() }));
-    } catch {}
-    dirtyRef.current = true;
-    if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
-    autosaveTimerRef.current = setTimeout(flushAutosave, 4000);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [groups, notes, draftKey]);
-
-  // App naar de achtergrond (of tab dicht): meteen naar de server schrijven.
-  useEffect(() => {
-    function onHide() {
-      if (document.visibilityState === "hidden") flushAutosave();
+      localStorage.setItem(draftKey, JSON.stringify({ groups, notes, editing, at: Date.now() }));
+      setLocalError(false);
+    } catch {
+      setLocalError(true);
     }
-    document.addEventListener("visibilitychange", onHide);
-    return () => document.removeEventListener("visibilitychange", onHide);
+    setSync(editing ? "local" : "saving");
+    if (editing) return;
+    const id = setTimeout(flush, 1500);
+    return () => clearTimeout(id);
+    // Session and edit mode are immutable for this keyed logger.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, groups, notes, draftKey, editing]);
+
+  useEffect(() => {
+    function onVisibility() {
+      if (document.visibilityState === "hidden") flush();
+    }
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("online", flush);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("online", flush);
+      flush();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  useEffect(
-    () => () => {
-      if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
-    },
-    [],
-  );
-
-  // Workout-duur: pas tellen vanaf "Start workout" (blijft bewaard bij reload).
-  const startKey = `gymapp-workout-start-${sessionId}`;
-  const [startMs, setStartMs] = useState<number | null>(null);
-  const [elapsed, setElapsed] = useState(0);
-
-  useEffect(() => {
-    try {
-      const v = localStorage.getItem(startKey);
-      if (v) setStartMs(parseInt(v, 10));
-    } catch {}
-  }, [startKey]);
-
-  useEffect(() => {
-    if (startMs == null) return;
-    const update = () =>
-      setElapsed(Math.max(0, Math.floor((Date.now() - startMs) / 1000)));
-    update();
-    const i = setInterval(update, 1000);
-    return () => clearInterval(i);
-  }, [startMs]);
-
-  const running = startMs != null;
-
-  function startWorkout() {
-    const now = Date.now();
-    setStartMs(now);
-    try {
-      localStorage.setItem(startKey, String(now));
-    } catch {}
-  }
 
   // ---- Rusttimer (timestamp-gebaseerd zodat het klopt na vergrendelen) ----
   const [restDuration, setRestDuration] = useState(120);
+  const restKey = "gymapp-rest-" + sessionId;
+  useEffect(() => {
+    try {
+      const preference = localStorage.getItem("gymapp-rest-duration");
+      if (preference && [0, 60, 90, 120, 150, 180, 240].includes(Number(preference)))
+        setRestDuration(Number(preference));
+      const end = Number(localStorage.getItem(restKey));
+      if (end > Date.now() && !editing) {
+        endsAtRef.current = end;
+        setRestLeft(Math.ceil((end - Date.now()) / 1000));
+        startTicking();
+      }
+    } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restKey, editing]);
+  function rememberRest() {
+    try {
+      if (endsAtRef.current) localStorage.setItem(restKey, String(endsAtRef.current));
+      else localStorage.removeItem(restKey);
+    } catch {}
+  }
   const [restLeft, setRestLeft] = useState<number | null>(null); // null = geen timer
   const [restPaused, setRestPaused] = useState(false);
   const endsAtRef = useRef<number | null>(null); // tijdstip (ms) waarop de rust om is
@@ -326,8 +427,7 @@ export function WorkoutLogger({
       if (!audioRef.current) {
         const Ctx =
           window.AudioContext ||
-          (window as unknown as { webkitAudioContext: typeof AudioContext })
-            .webkitAudioContext;
+          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
         audioRef.current = new Ctx();
       }
       const ctx = audioRef.current!;
@@ -381,12 +481,14 @@ export function WorkoutLogger({
     firedRef.current = true;
     clearTick();
     endsAtRef.current = null;
+    rememberRest();
     setRestLeft(0);
     playDone();
     window.setTimeout(() => setRestLeft((v) => (v === 0 ? null : v)), 1500);
   }
 
   function startTicking() {
+    rememberRest();
     clearTick();
     tickRef.current = setInterval(() => {
       if (endsAtRef.current == null) return;
@@ -409,11 +511,9 @@ export function WorkoutLogger({
 
   function pauseRest() {
     if (endsAtRef.current == null) return;
-    pausedLeftRef.current = Math.max(
-      0,
-      Math.round((endsAtRef.current - Date.now()) / 1000),
-    );
+    pausedLeftRef.current = Math.max(0, Math.round((endsAtRef.current - Date.now()) / 1000));
     endsAtRef.current = null;
+    rememberRest();
     setRestPaused(true);
     setRestLeft(pausedLeftRef.current);
     clearTick();
@@ -433,6 +533,7 @@ export function WorkoutLogger({
       setRestLeft(pausedLeftRef.current);
     } else if (endsAtRef.current != null) {
       endsAtRef.current = Math.max(Date.now(), endsAtRef.current + delta * 1000);
+      rememberRest();
       setRestLeft(Math.max(0, Math.round((endsAtRef.current - Date.now()) / 1000)));
     }
   }
@@ -440,6 +541,7 @@ export function WorkoutLogger({
   function stopRest() {
     clearTick();
     endsAtRef.current = null;
+    rememberRest();
     pausedLeftRef.current = null;
     firedRef.current = true;
     setRestPaused(false);
@@ -462,12 +564,8 @@ export function WorkoutLogger({
   }, []);
   useEffect(() => () => clearTick(), []);
 
-  function updateSet<K extends keyof SetRow>(
-    gi: number,
-    si: number,
-    field: K,
-    value: SetRow[K],
-  ) {
+  function updateSet<K extends keyof SetRow>(gi: number, si: number, field: K, value: SetRow[K]) {
+    setUndo(null);
     setGroups((prev) =>
       prev.map((g, i) =>
         i !== gi
@@ -479,8 +577,19 @@ export function WorkoutLogger({
 
   function toggleComplete(gi: number, si: number) {
     const willComplete = !groups[gi].sets[si].completed;
+    const row = groups[gi].sets[si];
+    if (
+      willComplete &&
+      !validPerformedSet({ reps: num(row.reps), weight: num(row.weight), rir: num(row.rir) })
+    ) {
+      const field = document.getElementById(`reps-${gi}-${si}`) as HTMLInputElement | null;
+      field?.focus();
+      field?.setCustomValidity(t("log.invalid"));
+      field?.reportValidity();
+      return;
+    }
     updateSet(gi, si, "completed", willComplete);
-    if (willComplete) {
+    if (willComplete && !editing && restDuration > 0) {
       try {
         navigator.vibrate?.(18);
       } catch {}
@@ -495,6 +604,7 @@ export function WorkoutLogger({
   }
 
   function addSet(gi: number) {
+    setUndo(null);
     setGroups((prev) =>
       prev.map((g, i) => {
         if (i !== gi) return g;
@@ -504,7 +614,7 @@ export function WorkoutLogger({
           sets: [
             ...g.sets,
             last
-              ? { ...last, completed: false }
+              ? { ...last, setType: "normal" as const, rir: "", completed: false }
               : { reps: "", weight: "", oneRm: "", rir: "", setType: "normal", completed: false },
           ],
         };
@@ -513,15 +623,15 @@ export function WorkoutLogger({
   }
 
   function removeSet(gi: number, si: number) {
+    setUndo(groups);
     setGroups((prev) =>
-      prev.map((g, i) =>
-        i !== gi ? g : { ...g, sets: g.sets.filter((_, j) => j !== si) },
-      ),
+      prev.map((g, i) => (i !== gi ? g : { ...g, sets: g.sets.filter((_, j) => j !== si) })),
     );
   }
 
   // Voeg een warmup-set toe bovenaan (telt niet mee in records/1RM).
   function addWarmup(gi: number) {
+    setUndo(null);
     setGroups((prev) =>
       prev.map((g, i) => {
         if (i !== gi) return g;
@@ -539,421 +649,571 @@ export function WorkoutLogger({
     );
   }
 
-  function stopWorkout() {
-    const secs =
-      startMs != null
-        ? Math.max(0, Math.floor((Date.now() - startMs) / 1000))
-        : elapsed;
-    // Autosave stoppen en draft opruimen: de definitieve save neemt het over.
-    dirtyRef.current = false;
-    if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
-    autosaveTimerRef.current = null;
+  const logged = flattenGroups(groups).filter((s) => s.completed);
+  const completedCount = logged.length;
+  const valid = completedCount > 0 && logged.every(validPerformedSet);
+  const durationOk =
+    !duration || (+duration > 0 && Number.isInteger(+duration) && +duration <= 1440);
+  const volume = volumeOf(logged);
+  const next = groups.findIndex((g) => g.sets.some((s) => !s.completed));
+
+  async function stopWorkout() {
+    if (!valid || !durationOk || finishing.current) return;
+    finishing.current = true;
+    setPending(true);
+    setFailed(false);
     try {
-      localStorage.removeItem(startKey);
-      localStorage.removeItem(draftKey);
-    } catch {}
-    startTransition(() => {
-      void saveWorkout(sessionId, flattenGroups(groups), notes, secs);
-    });
+      await saving.current;
+      await saveWorkout(sessionId, logged, notes, duration ? +duration * 60 : elapsed, editing);
+      dirty.current = false;
+      stopRest();
+      try {
+        localStorage.removeItem(startKey);
+        localStorage.removeItem(draftKey);
+      } catch {}
+      router.replace("/workout/" + sessionId + "/done" + (editing ? "" : "?finished=1"));
+    } catch {
+      finishing.current = false;
+      setFailed(true);
+      setPending(false);
+    }
   }
 
-  const completedCount = groups.reduce(
-    (n, g) => n + g.sets.filter((s) => s.completed).length,
-    0,
-  );
   const totalSets = groups.reduce((n, g) => n + g.sets.length, 0);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      {/* Enkel dit gedeelte scrollt — de onderbalk blijft altijd staan. */}
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        <div className="mx-auto max-w-3xl space-y-5 px-4 py-5">
-          <div className="flex items-center justify-between">
-            <Link href="/dashboard" className="text-sm text-muted hover:text-fg">
-              ← {t("nav.routines")}
-            </Link>
+    <div
+      className="logger flex min-h-0 flex-1 flex-col"
+      style={{ paddingTop: "env(safe-area-inset-top)" }}
+    >
+      <div className="border-b border-line bg-surface">
+        <div className="mx-auto flex max-w-3xl items-center gap-2 px-3 py-2">
+          <Link
+            className="grid size-11 shrink-0 place-items-center rounded-xl bg-surface2"
+            href={editing ? "/history" : "/dashboard"}
+            aria-label={t("common.back")}
+          >
+            <ArrowLeft size={21} />
+          </Link>
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate text-lg font-bold">{dayName}</h1>
+            <button
+              type="button"
+              className={`flex items-center gap-1 text-xs ${sync === "retry" ? "text-danger" : "text-muted"}`}
+              onClick={flush}
+            >
+              {sync === "retry" ? <CloudOff size={15} /> : <Cloud size={15} />} {t("log." + sync)}
+            </button>
           </div>
-
-          {groups.length === 0 && (
-        <p className="rounded-2xl border border-dashed border-line py-12 text-center text-faint">
-          {t("wk.noExercises")}
+          <button
+            type="button"
+            className="grid size-11 place-items-center"
+            onClick={() => setShowPlates(true)}
+            aria-label={t("plate.title")}
+          >
+            <Calculator size={20} />
+          </button>
+          {!editing && (
+            <label className="flex items-center gap-1 text-muted">
+              <Timer size={17} />
+              <select
+                className="min-h-11 text-sm"
+                aria-label={t("wk.rest")}
+                value={restDuration}
+                onChange={(e) => {
+                  const value = Number(e.target.value);
+                  setRestDuration(value);
+                  if (!value) stopRest();
+                  try {
+                    localStorage.setItem("gymapp-rest-duration", String(value));
+                  } catch {}
+                }}
+              >
+                {[0, 60, 90, 120, 150, 180, 240].map((s) => (
+                  <option key={s} value={s}>
+                    {s ? fmtTime(s) : t("log.off")}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+      </div>
+      {localError && (
+        <p role="alert" className="p-2 text-center text-xs text-warning">
+          {t("log.storage")}
         </p>
       )}
-
-      {groups.map((g, gi) => (
-        <section key={g.exerciseId + gi} className="card">
-          <header className="flex items-center gap-3 border-b border-line px-4 py-3">
-            <button
-              type="button"
-              onClick={() => openDetail(g.exerciseId)}
-              title={t("wk.viewExercise")}
-              className="group relative h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-white ring-1 ring-line transition hover:ring-primary"
-            >
-              {g.image ? (
-                <>
-                  <Image src={g.image} alt={g.name} fill sizes="40px" className="object-cover" />
-                  <span className="absolute inset-0 flex items-center justify-center bg-black/0 text-transparent transition group-hover:bg-black/40 group-hover:text-white">
-                    🔍
-                  </span>
-                </>
-              ) : (
-                <div className="flex h-full w-full items-center justify-center">🏋️</div>
-              )}
-            </button>
-            <div className="min-w-0 flex-1">
-              <button
-                type="button"
-                onClick={() => openDetail(g.exerciseId)}
-                className="block max-w-full truncate text-left font-semibold hover:text-primary"
-              >
-                {g.name}
-              </button>
-              {g.unilateral && (
-                <span className="text-[11px] font-medium text-amber-400">
-                  🫱 {t("wk.perSide")}
-                </span>
-              )}
-            </div>
-            {g.sets.length > 0 && g.sets.every((s) => s.completed) && (
-              <span
-                title={t("wk.exerciseDone")}
-                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-xs font-bold text-emerald-400 ring-1 ring-emerald-500/30"
-              >
-                ✓
-              </span>
-            )}
-            <button
-              type="button"
-              onClick={() => startRest(g.restSeconds ?? restDuration)}
-              title={t("wk.startRest")}
-              className="flex shrink-0 items-center gap-1 rounded-lg border border-line px-2.5 py-1.5 text-xs font-medium text-muted transition hover:border-primary hover:text-primary"
-            >
-              ⏱ {fmtTime(g.restSeconds ?? restDuration)}
-            </button>
-            <div className="relative shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  setConfirmRemoveIdx(null);
-                  setMenuIdx(menuIdx === gi ? null : gi);
-                }}
-                title={t("wk.exerciseMenu")}
-                className="rounded-lg border border-line px-2.5 py-1.5 text-xs font-bold text-muted transition hover:border-primary hover:text-primary"
-              >
-                ⋯
-              </button>
-              {menuIdx === gi && (
-                <>
-                  <div className="fixed inset-0 z-20" onClick={closeMenu} />
-                  <div className="absolute right-0 top-full z-30 mt-1 w-52 card p-1 text-sm shadow-[var(--shadow-lg)]">
-                    <button
-                      type="button"
-                      disabled={gi === 0}
-                      onClick={() => moveGroup(gi, -1)}
-                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left transition hover:bg-surface2 disabled:opacity-40"
-                    >
-                      ↑ {t("wk.moveUp")}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={gi === groups.length - 1}
-                      onClick={() => moveGroup(gi, 1)}
-                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left transition hover:bg-surface2 disabled:opacity-40"
-                    >
-                      ↓ {t("wk.moveDown")}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSwapIdx(gi);
-                        closeMenu();
-                      }}
-                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left transition hover:bg-surface2"
-                    >
-                      ↔ {t("wk.swap")}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        confirmRemoveIdx === gi ? removeGroup(gi) : setConfirmRemoveIdx(gi)
-                      }
-                      className={`flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left font-medium transition ${
-                        confirmRemoveIdx === gi
-                          ? "bg-danger/15 text-danger"
-                          : "text-danger hover:bg-danger/10"
-                      }`}
-                    >
-                      ✕ {confirmRemoveIdx === gi ? t("wk.confirmRemove") : t("wk.removeExercise")}
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
-          </header>
-
-          {g.suggestion && g.suggestion.kind === "up" && (
-            <div className="border-b border-line bg-emerald-500/10 px-4 py-2 text-xs font-medium text-emerald-300">
-              💡 {t("wk.progressHint")}{" "}
-              <span className="font-bold tabular-nums">
-                {g.suggestion.weight} {unit}
-              </span>{" "}
-              <span className="text-emerald-400/80">(+{g.suggestion.delta})</span>
+      {editing && sync === "local" && (
+        <button
+          className="min-h-11 text-sm text-danger"
+          onClick={() => {
+            try {
+              localStorage.removeItem(draftKey);
+            } catch {}
+            router.replace("/workout/" + sessionId + "/done");
+          }}
+        >
+          {t("log.discard")}
+        </button>
+      )}
+      {undo && (
+        <button
+          className="flex min-h-11 items-center justify-center gap-2 bg-primary/10 text-primary"
+          onClick={() => {
+            setGroups(undo);
+            setUndo(null);
+          }}
+        >
+          <RotateCcw size={16} /> {t("log.undo")}
+        </button>
+      )}
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <div className="mx-auto max-w-3xl space-y-4 px-2 py-4 sm:px-4">
+          {groups.length === 0 && (
+            <div className="py-8 text-center">
+              <Dumbbell size={44} className="mx-auto mb-4 text-primary" />
+              <h2 className="text-xl font-bold">{t("log.first")}</h2>
             </div>
           )}
-
-          <div className="space-y-1.5 p-3 sm:p-4">
-            <div className="grid grid-cols-[1.5rem_3.25rem_1fr_1fr_2.25rem_2.5rem] items-center gap-1.5 px-1 text-[10px] font-medium uppercase tracking-wide text-faint">
-              <span>{t("wk.set")}</span>
-              <span>{t("wk.previous")}</span>
-              <span>{t("wk.reps")}</span>
-              <span>{unit}</span>
-              <span className="text-center">RIR</span>
-              <span></span>
-            </div>
-
-            {g.sets.map((s, si) => {
-              const prev = g.previous[si];
-              const prevLabel =
-                prev && prev.weight != null && prev.reps != null
-                  ? `${prev.weight}×${prev.reps}`
-                  : "—";
-              // Set-nummer telt alleen niet-warmup sets.
-              const workingNumber =
-                g.sets.slice(0, si + 1).filter((x) => x.setType !== "warmup").length;
-              return (
-                <div
-                  key={si}
-                  className={`grid grid-cols-[1.5rem_3.25rem_1fr_1fr_2.25rem_2.5rem] items-center gap-1.5 rounded-lg py-1 transition-colors ${
-                    s.completed ? "bg-emerald-500/10 ring-1 ring-emerald-500/20" : ""
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => cycleType(gi, si)}
-                    title="Klik voor warmup / drop / failure"
-                    className={`text-sm font-bold tabular-nums ${SET_TYPE_COLORS[s.setType]}`}
-                  >
-                    {s.setType === "warmup"
-                      ? "W"
-                      : s.setType === "drop"
-                        ? "D"
-                        : s.setType === "failure"
-                          ? "F"
-                          : workingNumber}
-                  </button>
-                  <span className="truncate text-xs text-faint" title="Vorige keer">
-                    {prevLabel}
-                  </span>
-                  <NumInput
-                    value={s.reps}
-                    placeholder={s.setType === "warmup" ? undefined : g.repTarget ?? undefined}
-                    onChange={(v) => updateSet(gi, si, "reps", v)}
-                  />
-                  <NumInput value={s.weight} step="0.5" onChange={(v) => updateSet(gi, si, "weight", v)} />
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    step="0.5"
-                    min="0"
-                    value={s.rir}
-                    onChange={(e) => updateSet(gi, si, "rir", e.target.value)}
-                    placeholder="–"
-                    title="RIR (reps in reserve) — optioneel"
-                    className="w-full rounded-md border border-line bg-canvas px-0.5 py-2 text-center text-sm font-bold tabular-nums focus:border-primary focus:outline-none"
-                  />
-                  <div className="flex items-center justify-end gap-1">
-                    <button
-                      type="button"
-                      onClick={() => toggleComplete(gi, si)}
-                      aria-label="Set afvinken"
-                      className={`flex h-9 w-9 items-center justify-center rounded-lg text-base font-bold transition active:scale-95 ${
-                        s.completed
-                          ? "animate-pop bg-emerald-500 text-white shadow-[0_0_0_3px_rgb(16_185_129_/_0.18)]"
-                          : "bg-surface2 text-faint hover:text-fg"
-                      }`}
-                    >
-                      ✓
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-
-            <div className="flex items-center gap-4 pt-1">
-              <button
-                type="button"
-                onClick={() => addSet(gi)}
-                className="text-sm font-medium text-primary hover:underline"
-              >
-                + Set
-              </button>
-              <button
-                type="button"
-                onClick={() => addWarmup(gi)}
-                className="text-sm font-medium text-amber-400 hover:underline"
-              >
-                + {t("wk.warmup")}
-              </button>
-              {g.sets.length > 0 && (
+          {groups.map((g, gi) => (
+            <section
+              key={g.exerciseId + gi}
+              id={`lift-${gi}`}
+              className={`card scroll-mt-3 ${next === gi ? "border-primary/50" : ""}`}
+            >
+              <header className="flex items-center gap-2 border-b border-line px-3 py-3">
                 <button
                   type="button"
-                  onClick={() => removeSet(gi, g.sets.length - 1)}
-                  className="ml-auto text-xs text-faint hover:text-primary"
+                  onClick={() => openDetail(g.exerciseId)}
+                  title={t("wk.viewExercise")}
+                  className="group relative h-11 w-11 shrink-0 overflow-hidden rounded-lg bg-white ring-1 ring-line transition hover:ring-primary"
                 >
-                  − Set
+                  {g.image ? (
+                    <>
+                      <Image
+                        src={g.image}
+                        alt={g.name}
+                        fill
+                        sizes="40px"
+                        className="object-cover"
+                      />
+                      <span className="absolute inset-0 flex items-center justify-center bg-black/0 text-transparent transition group-hover:bg-black/40 group-hover:text-white">
+                        <ZoomIn size={18} />
+                      </span>
+                    </>
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center">
+                      <Dumbbell className="text-slate-700" size={22} />
+                    </div>
+                  )}
                 </button>
+                <div className="min-w-0 flex-1">
+                  <button
+                    type="button"
+                    onClick={() => openDetail(g.exerciseId)}
+                    className="block max-w-full break-words text-left font-semibold hover:text-primary"
+                  >
+                    {g.name}
+                  </button>
+                  {g.unilateral && (
+                    <span className="text-[11px] font-medium text-warning">{t("wk.perSide")}</span>
+                  )}
+                </div>
+                {g.sets.length > 0 && g.sets.every((s) => s.completed) && (
+                  <span
+                    title={t("wk.exerciseDone")}
+                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-xs font-bold text-emerald-400 ring-1 ring-emerald-500/30"
+                  >
+                    ✓
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => startRest(g.restSeconds ?? (restDuration || 120))}
+                  title={t("wk.startRest")}
+                  className="flex shrink-0 items-center gap-1 rounded-lg border border-line px-2.5 py-1.5 text-xs font-medium text-muted transition hover:border-primary hover:text-primary"
+                >
+                  <Timer size={14} /> {fmtTime(g.restSeconds ?? (restDuration || 120))}
+                </button>
+                <div className="relative shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmRemoveIdx(null);
+                      setMenuIdx(menuIdx === gi ? null : gi);
+                    }}
+                    title={t("wk.exerciseMenu")}
+                    className="rounded-lg border border-line px-2.5 py-1.5 text-xs font-bold text-muted transition hover:border-primary hover:text-primary"
+                  >
+                    <Ellipsis size={18} />
+                  </button>
+                  {menuIdx === gi && (
+                    <>
+                      <div className="fixed inset-0 z-20" onClick={closeMenu} />
+                      <div className="absolute right-0 top-full z-30 mt-1 w-52 card p-1 text-sm shadow-[var(--shadow-lg)]">
+                        <button
+                          type="button"
+                          disabled={gi === 0}
+                          onClick={() => moveGroup(gi, -1)}
+                          className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left transition hover:bg-surface2 disabled:opacity-40"
+                        >
+                          ↑ {t("wk.moveUp")}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={gi === groups.length - 1}
+                          onClick={() => moveGroup(gi, 1)}
+                          className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left transition hover:bg-surface2 disabled:opacity-40"
+                        >
+                          ↓ {t("wk.moveDown")}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSwapIdx(gi);
+                            closeMenu();
+                          }}
+                          className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left transition hover:bg-surface2"
+                        >
+                          ↔ {t("wk.swap")}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            confirmRemoveIdx === gi ? removeGroup(gi) : setConfirmRemoveIdx(gi)
+                          }
+                          className={`flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left font-medium transition ${
+                            confirmRemoveIdx === gi
+                              ? "bg-danger/15 text-danger"
+                              : "text-danger hover:bg-danger/10"
+                          }`}
+                        >
+                          ✕{" "}
+                          {confirmRemoveIdx === gi ? t("wk.confirmRemove") : t("wk.removeExercise")}
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </header>
+
+              {g.instruction && (
+                <p className="border-b border-line px-4 py-2 text-sm text-muted whitespace-pre-wrap">
+                  {g.instruction}
+                </p>
               )}
-            </div>
-          </div>
-        </section>
-      ))}
+              {g.suggestion && g.suggestion.kind === "up" && (
+                <div className="border-b border-line bg-emerald-500/10 px-4 py-2 text-xs font-medium text-success">
+                  {t("wk.progressHint")}{" "}
+                  <span className="font-bold tabular-nums">
+                    {g.suggestion.weight} {unit}
+                  </span>{" "}
+                  <span className="text-success">(+{g.suggestion.delta})</span>
+                </div>
+              )}
 
-      <button
-        type="button"
-        onClick={() => setShowAdd(true)}
-        className="w-full rounded-2xl border border-dashed border-line py-3 text-sm font-medium text-muted transition hover:border-primary hover:text-primary"
-      >
-        {t("wk.addExercise")}
-      </button>
+              <div className="space-y-1.5 p-2 sm:p-4">
+                <div className="set-grid text-center text-[10px] font-medium uppercase tracking-wide text-faint">
+                  <span>{t("wk.set")}</span>
+                  <span>{t("wk.previous")}</span>
+                  <span>{t("wk.reps")}</span>
+                  <span>{unit}</span>
+                  <span className="text-center">RIR</span>
+                  <span></span>
+                </div>
 
-      <textarea
-        value={notes}
-        onChange={(e) => setNotes(e.target.value)}
-        placeholder={t("wk.notesPh")}
-        rows={3}
-        className="w-full card-flat px-4 py-3 placeholder:text-faint focus:border-primary focus:outline-none"
-      />
+                {g.sets.map((s, si) => {
+                  const previousIndex = g.sets
+                    .slice(0, si)
+                    .filter((x) => x.setType !== "warmup").length;
+                  const prev = s.setType === "warmup" ? undefined : g.previous[previousIndex];
+                  const prevLabel =
+                    prev && prev.reps != null ? `${prev.weight ?? "–"}×${prev.reps}` : "—";
+                  // Set-nummer telt alleen niet-warmup sets.
+                  const workingNumber = g.sets
+                    .slice(0, si + 1)
+                    .filter((x) => x.setType !== "warmup").length;
+                  return (
+                    <div
+                      key={si}
+                      className={`set-grid rounded-lg py-1 transition-colors ${
+                        s.completed ? "bg-emerald-500/10 ring-1 ring-emerald-500/20" : ""
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => cycleType(gi, si)}
+                        title={t("log.type")}
+                        className={`text-sm font-bold tabular-nums ${SET_TYPE_COLORS[s.setType]}`}
+                      >
+                        {s.setType === "warmup"
+                          ? "W"
+                          : s.setType === "drop"
+                            ? "D"
+                            : s.setType === "failure"
+                              ? "F"
+                              : workingNumber}
+                      </button>
+                      <button
+                        type="button"
+                        className="min-h-11 text-xs text-primary disabled:text-faint break-all"
+                        title={t("log.copy")}
+                        disabled={!prev || s.completed}
+                        onClick={() => {
+                          if (!prev) return;
+                          updateSet(gi, si, "weight", String(prev.weight ?? ""));
+                          updateSet(gi, si, "reps", String(prev.reps ?? ""));
+                        }}
+                      >
+                        {prevLabel}
+                      </button>
+                      <NumInput
+                        id={`reps-${gi}-${si}`}
+                        label={t("wk.reps")}
+                        value={s.reps}
+                        placeholder={
+                          s.setType === "warmup" ? undefined : (g.repTarget ?? undefined)
+                        }
+                        onChange={(v) => updateSet(gi, si, "reps", v)}
+                      />
+                      <NumInput
+                        label={unit}
+                        value={s.weight}
+                        step="0.5"
+                        onChange={(v) => updateSet(gi, si, "weight", v)}
+                      />
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        step="0.5"
+                        min="0"
+                        aria-label="RIR"
+                        value={s.rir}
+                        onChange={(e) => updateSet(gi, si, "rir", e.target.value)}
+                        placeholder="–"
+                        title="RIR (reps in reserve) — optioneel"
+                        className="w-full rounded-md border border-line bg-canvas px-0.5 py-2 text-center text-sm font-bold tabular-nums focus:border-primary focus:outline-none"
+                      />
+                      <div className="flex items-center justify-end gap-1">
+                        <button
+                          type="button"
+                          onClick={() => toggleComplete(gi, si)}
+                          aria-label={t("log.check") + " " + (si + 1)}
+                          aria-pressed={s.completed}
+                          className={`flex h-11 w-11 items-center justify-center rounded-lg text-base font-bold transition active:scale-95 ${
+                            s.completed
+                              ? "animate-pop bg-emerald-500 text-white shadow-[0_0_0_3px_rgb(16_185_129_/_0.18)]"
+                              : "bg-surface2 text-faint hover:text-fg"
+                          }`}
+                        >
+                          <Check size={19} />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+
+                <div className="set-tools flex items-center gap-4 px-1">
+                  <button
+                    type="button"
+                    onClick={() => addSet(gi)}
+                    className="text-sm font-medium text-primary hover:underline"
+                  >
+                    + Set
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => addWarmup(gi)}
+                    className="text-sm font-medium text-warning hover:underline"
+                  >
+                    + {t("wk.warmup")}
+                  </button>
+                  {g.sets.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => removeSet(gi, g.sets.length - 1)}
+                      className="ml-auto text-xs text-faint hover:text-primary"
+                    >
+                      − Set
+                    </button>
+                  )}
+                </div>
+              </div>
+            </section>
+          ))}
+
+          <button
+            type="button"
+            onClick={() => setShowAdd(true)}
+            className="w-full btn-ghost text-primary"
+          >
+            {t("wk.addExercise")}
+          </button>
+
+          <textarea
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder={t("wk.notesPh")}
+            rows={3}
+            className="w-full card-flat px-4 py-3 placeholder:text-faint focus:border-primary focus:outline-none"
+          />
         </div>
       </div>
 
-      {/* Rusttimer-balk (boven de onderbalk, altijd zichtbaar) */}
       {restLeft !== null && (
-        <div className="border-t border-sky-500/30 bg-sky-500/15 px-4 py-2.5">
-          <div className="mx-auto flex max-w-3xl items-center gap-2 sm:gap-3">
-            <span className="mr-auto text-sm font-medium text-sky-200">
-              {t("wk.rest")}:{" "}
-              <span className="tabular-nums text-base font-bold">{fmtTime(restLeft)}</span>
-              {restPaused && <span className="ml-1 text-xs">⏸</span>}
+        <div className="border-t border-primary/30 bg-primary/10">
+          <div className="rest-strip mx-auto flex max-w-3xl items-center gap-1 px-2 py-2">
+            <span
+              className="mr-auto flex items-center gap-1 font-bold tabular-nums text-primary"
+              role="timer"
+            >
+              <Timer size={18} />
+              {fmtTime(restLeft)}
             </span>
-            <button type="button" onClick={() => adjustRest(-15)} className="rounded-lg bg-sky-500/20 px-3 py-2 text-xs font-medium text-sky-100 active:scale-95">
-              −15
+            <button onClick={() => adjustRest(-15)}>−15</button>
+            <button onClick={() => adjustRest(15)}>+15</button>
+            <button
+              onClick={restPaused ? resumeRest : pauseRest}
+              aria-label={t(restPaused ? "wk.resume" : "wk.pause")}
+            >
+              {restPaused ? <Play size={16} /> : <Pause size={16} />}
             </button>
-            <button type="button" onClick={() => adjustRest(15)} className="rounded-lg bg-sky-500/20 px-3 py-2 text-xs font-medium text-sky-100 active:scale-95">
-              +15
-            </button>
-            {restPaused ? (
-              <button type="button" onClick={resumeRest} className="rounded-lg bg-sky-500/30 px-3 py-2 text-xs font-semibold text-sky-50 active:scale-95">
-                ▶ {t("wk.resume")}
-              </button>
-            ) : (
-              <button type="button" onClick={pauseRest} className="rounded-lg bg-sky-500/30 px-3 py-2 text-xs font-semibold text-sky-50 active:scale-95">
-                ⏸ {t("wk.pause")}
-              </button>
-            )}
-            <button type="button" onClick={stopRest} className="rounded-lg bg-sky-500 px-3 py-2 text-xs font-semibold text-white active:scale-95">
-              {t("wk.stop")}
-            </button>
+            <button onClick={stopRest}>{t("wk.skip")}</button>
           </div>
         </div>
       )}
-
-      {/* Onderbalk: start/stop workout (blijft altijd onderaan staan) */}
       <div
-        className="border-t border-line bg-canvas"
+        className="border-t border-line bg-surface"
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       >
-        {/* Dunne voortgangsbalk: afgevinkte sets t.o.v. totaal. */}
-        {running && totalSets > 0 && (
-          <div className="h-0.5 w-full bg-surface2">
-            <div
-              className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 transition-all duration-300"
-              style={{ width: `${Math.round((completedCount / totalSets) * 100)}%` }}
-            />
-          </div>
-        )}
-        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3">
-          <div className="min-w-0">
-            <p className="truncate text-sm font-medium">{dayName}</p>
-            <p className="text-xs text-muted">
-              {running ? (
-                <>
-                  <span className="mr-1 inline-block h-2 w-2 animate-pulse rounded-full bg-emerald-500 align-middle" />
-                  {t("wk.inProgress")}
-                </>
-              ) : (
-                t("wk.notStarted")
-              )}{" "}
-              · <span className="tabular-nums">{completedCount}/{totalSets}</span> {t("wk.setsDone")}
+        <div className="h-1 bg-surface2">
+          <div
+            className="h-full bg-primary transition-all"
+            style={{ width: totalSets ? (100 * completedCount) / totalSets + "%" : "0%" }}
+          />
+        </div>
+        <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3">
+          <div className="min-w-0 flex-1 tabular-nums">
+            <div className="flex items-center gap-2 text-lg font-bold">
+              {fmtTime(elapsed)}{" "}
+              <span className="text-xs text-muted">
+                {completedCount}/{totalSets} sets
+              </span>
+            </div>
+            <p className="truncate text-xs text-muted">
+              {Math.round(volume).toLocaleString()} {unit} ·{" "}
+              {editing ? t("log.edit") : t("wk.inProgress")}
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          {next !== -1 && (
             <button
-              type="button"
-              onClick={() => setShowPlates(true)}
-              title="Plate calculator"
-              className="rounded-lg border border-line bg-surface px-2.5 py-2 text-sm"
+              onClick={() => document.getElementById("lift-" + next)?.scrollIntoView()}
+              className="btn-ghost grid size-11 place-items-center p-0"
+              aria-label={t("log.next")}
             >
-              🏋️
+              <ChevronDown size={20} />
             </button>
-            <select
-              value={restDuration}
-              onChange={(e) => setRestDuration(Number(e.target.value))}
-              title="Standaard rusttijd"
-              className="rounded-lg border border-line bg-surface px-2 py-2 text-xs text-muted focus:outline-none"
-            >
-              {[60, 90, 120, 150, 180, 240].map((s) => (
-                <option key={s} value={s}>
-                  {t("wk.restOpt")} {s}s
-                </option>
-              ))}
-            </select>
-            {running ? (
-              <button
-                onClick={stopWorkout}
-                disabled={pending}
-                className="rounded-xl bg-gradient-to-r from-rose-500 to-orange-500 px-5 py-2.5 font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
-              >
-                {pending ? t("wk.saving") : `■ ${t("wk.stopWorkout")}`}
-              </button>
-            ) : (
-              <button
-                onClick={startWorkout}
-                className="rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 px-5 py-2.5 font-semibold text-white transition hover:opacity-90"
-              >
-                ▶ {t("wk.startWorkout")}
-              </button>
-            )}
-          </div>
+          )}
+          <button
+            className="btn-primary px-4"
+            disabled={pending || !ready}
+            onClick={() => {
+              setFailed(false);
+              review.current?.showModal();
+            }}
+          >
+            {t(editing ? "common.save" : "log.finish")}
+          </button>
         </div>
       </div>
-
+      <dialog
+        ref={review}
+        aria-labelledby="review-title"
+        className="m-auto w-[min(90%,400px)] rounded-2xl border border-line bg-surface p-6 text-fg backdrop:bg-black/70"
+        onCancel={(e) => {
+          if (pending) e.preventDefault();
+        }}
+      >
+        <CircleCheck size={32} className="mb-3 text-primary" />
+        <h2 id="review-title" className="text-xl font-bold">
+          {dayName}
+        </h2>
+        <p className="mt-2 font-semibold">
+          {fmtTime(elapsed)} · {completedCount}/{totalSets} sets · {Math.round(volume)} {unit}
+        </p>
+        <p className="my-4 text-sm text-muted">
+          {!completedCount
+            ? t("log.none")
+            : !valid
+              ? t("log.invalid")
+              : completedCount < totalSets
+                ? t("log.partial")
+                : t("log.all")}
+        </p>
+        {!editing && valid && (
+          <details className="mb-4 text-sm">
+            <summary className="cursor-pointer text-primary">{t("log.durationHint")}</summary>
+            <label className="mt-2 block">
+              {t("log.duration")}
+              <input
+                className="input mt-1"
+                type="number"
+                inputMode="numeric"
+                min="1"
+                max="1440"
+                placeholder={String(Math.round(elapsed / 60))}
+                value={duration}
+                onChange={(e) => setDuration(e.target.value)}
+              />
+            </label>
+          </details>
+        )}
+        {failed && (
+          <p className="mb-3 text-sm text-danger" role="alert">
+            {t("log.failed")}
+          </p>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <button
+            className="btn-ghost flex-1"
+            disabled={pending}
+            onClick={() => review.current?.close()}
+          >
+            {t("common.back")}
+          </button>
+          {valid && (
+            <button
+              className="btn-primary flex-1"
+              disabled={pending || !durationOk}
+              onClick={stopWorkout}
+            >
+              {pending ? t("wk.saving") : t("common.save")}
+            </button>
+          )}
+        </div>
+      </dialog>
       {showPlates && <PlateCalculator onClose={() => setShowPlates(false)} />}
-      {showAdd && (
-        <ExercisePicker
-          onPick={addExercise}
-          onClose={() => setShowAdd(false)}
-        />
-      )}
+      {showAdd && <ExercisePicker onPick={addExercise} onClose={() => setShowAdd(false)} />}
       {swapIdx !== null && (
-        <ExercisePicker
-          onPick={swapExercise}
-          onClose={() => setSwapIdx(null)}
-        />
+        <ExercisePicker onPick={swapExercise} onClose={() => setSwapIdx(null)} />
       )}
-      {detailEx && (
-        <ExerciseDetailModal exercise={detailEx} onClose={() => setDetailEx(null)} />
-      )}
+      {detailEx && <ExerciseDetailModal exercise={detailEx} onClose={() => setDetailEx(null)} />}
     </div>
   );
 }
 
 function NumInput({
+  id,
+  label,
   value,
   onChange,
   step = "1",
   small = false,
   placeholder,
 }: {
+  id?: string;
+  label: string;
   value: string;
   onChange: (v: string) => void;
   step?: string;
@@ -963,7 +1223,11 @@ function NumInput({
   return (
     <input
       type="number"
-      inputMode="decimal"
+      id={id}
+      aria-label={label}
+      onInput={(e) => e.currentTarget.setCustomValidity("")}
+      onFocus={(e) => e.target.select()}
+      inputMode={step === "1" ? "numeric" : "decimal"}
       step={step}
       min="0"
       value={value}

@@ -120,3 +120,22 @@ supabase/
 - **Next.js 15**, **React 19**, **TypeScript**, **Tailwind CSS v4**
 - **Supabase** (Postgres + Auth + Storage)
 - Oefeningen + afbeeldingen: [free-exercise-db](https://github.com/yuhonas/free-exercise-db) (open data)
+
+## Trainingsweergave en opslag
+
+De pagina Vandaag toont eerst de meest recente open sessie. De trainingsweek begint op maandag en gebruikt de tijdzone Europe/Brussels. Je kunt vanuit de kalender naar een afgeronde sessie of naar het geplande schema. Op mobiel staan voortgang en historie in de onderste balk. De feed en coaching staan onder Meer.
+
+De klok begint zodra de sessie wordt gemaakt. Bij het afronden kun je de duur corrigeren. Alleen aangevinkte sets met minstens één herhaling worden definitief bewaard. Een leeg gewicht kan voor lichaamsgewicht. Volume telt ook opwarmsets en telt bij eenzijdige oefeningen beide kanten. Schattingen van 1RM gebruiken alleen werksets met gewicht. De eenheid volgt de ingestelde voorkeur. Bestaande waarden worden bij wisselen van eenheid niet omgerekend.
+
+### Database bijwerken
+
+Pas na migratie 0026 ook [0027_workout_save.sql](supabase/migrations/0027_workout_save.sql) toe voor opslag in één transactie. De functie controleert de eigenaar, vergrendelt de sessie en voorkomt dat een late automatische opslag een afgeronde sessie overschrijft. De migratie past de volumeberekening aan zonder historische rijen te verwijderen.
+
+Op een installatie met 0026 gebruikt de app bij een ontbrekende functie de bestaande tabellen. Dan zijn de afzonderlijke schrijfacties niet atomair en kunnen oude onafgevinkte sets in de database-totalen blijven meetellen. Bewerk een sessie op één toestel tegelijk. Een lokaal concept hoort bij de browser waarin je het invulde. Voor het openen en definitief opslaan van een training is een verbinding nodig.
+
+### Controle voor een release
+
+1. Draai `npm ci`, `npm run typecheck`, `npm run lint`, `npm test` en `npm run build`.
+2. Open een training met meerdere oefeningen. Pas de eerste set aan, vink die af en herlaad de pagina. Controleer de set en de resterende rusttijd.
+3. Probeer op een testaccount op te slaan met een onderbroken verbinding. Herstel de verbinding, probeer opnieuw en controleer dat alleen de aangevinkte sets in het overzicht staan.
+4. Bewerk een afgewerkte training via Historie. Controleer dat de oorspronkelijke duur behouden blijft en dat een tweede account met toegang tot de feed eigen statistieken houdt.

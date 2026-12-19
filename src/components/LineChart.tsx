@@ -47,7 +47,7 @@ export function LineChart({
   // tegen de rand plakken.
   const xPct = (i: number) =>
     points.length === 1 ? 50 : (i / (points.length - 1)) * 100;
-  const yPct = (v: number) => 6 + (1 - (v - min) / range) * 88;
+  const yPct = (v: number) => max===min?50:6 + (1 - (v - min) / range) * 88;
 
   const path = points
     .map((p, i) => `${i === 0 ? "M" : "L"} ${xPct(i).toFixed(2)} ${yPct(p.value).toFixed(2)}`)
@@ -68,21 +68,21 @@ export function LineChart({
   const a = active != null ? points[active] : null;
 
   return (
-    <div className="flex gap-2" role="img" aria-label={`Grafiek, ${points.length} punten, ${fmt(min)} tot ${fmt(max)}`}>
+    <div className="flex gap-2" role="img" aria-label={points.map(p=>p.label+" "+fmt(p.value)).join(", ")}>
       {/* Y-as (HTML: schaalt niet mee met de plot) */}
       <div
         className="flex w-9 shrink-0 flex-col justify-between text-right text-[10px] tabular-nums text-faint"
         style={{ height }}
       >
-        <span>{Math.round(max)}</span>
+        <span>{max!==min && Math.round(max)}</span>
         <span>{Math.round((max + min) / 2)}</span>
-        <span>{Math.round(min)}</span>
+        <span>{max!==min && Math.round(min)}</span>
       </div>
 
       <div className="min-w-0 flex-1">
         <div
           ref={plotRef}
-          className="relative touch-none"
+          className="relative touch-pan-y"
           style={{ height }}
           onPointerMove={onMove}
           onPointerDown={onMove}

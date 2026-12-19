@@ -1,3 +1,4 @@
+import { Dumbbell, MessageCircle } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
 import { notFound } from "next/navigation";
@@ -35,7 +36,7 @@ export default async function WorkoutDetailPage({
   const { data: sets } = await supabase
     .from("workout_sets")
     .select("*")
-    .eq("session_id", id)
+    .eq("session_id", id).eq("completed",true)
     .order("position")
     .order("set_number");
   const setRows = (sets ?? []) as WorkoutSet[];
@@ -140,7 +141,7 @@ export default async function WorkoutDetailPage({
         {/* Like + comment-teller */}
         <div className="mb-5 flex items-center gap-4 border-y border-line py-3 text-sm">
           <LikeButton sessionId={id} liked={likedByMe} count={likeCount} />
-          <span className="flex items-center gap-1 text-muted">💬 {comments.length}</span>
+          <span className="flex items-center gap-1 text-muted"><MessageCircle aria-hidden="true" size={18} className="inline-block align-text-bottom"/> {comments.length}</span>
         </div>
 
         {/* Oefeningen (alleen-lezen) */}
@@ -152,7 +153,7 @@ export default async function WorkoutDetailPage({
                   {g.image ? (
                     <Image src={g.image} alt={g.name} fill sizes="36px" className="object-cover" />
                   ) : (
-                    <div className="flex h-full w-full items-center justify-center text-sm">🏋️</div>
+                    <div className="flex h-full w-full items-center justify-center text-sm"><Dumbbell aria-hidden="true" size={18} className="inline-block align-text-bottom"/></div>
                   )}
                 </div>
                 <h2 className="font-semibold">{g.name}</h2>
