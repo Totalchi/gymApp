@@ -1,6 +1,6 @@
 "use client";
 
-import { Dumbbell } from "lucide-react";
+import { Dumbbell, Plus, Check } from "lucide-react";
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import { useExerciseSearch } from "./ExerciseSearch";
@@ -21,7 +21,7 @@ export function ExercisePicker({
   /** Indien gegeven: kies een oefening (i.p.v. direct aan een dag toevoegen). */
   onPick?: (exercise: Exercise) => void;
 }) {
-  const { filters, results, footer } = useExerciseSearch(0, true);
+  const { filters, results, footer, favoriteButton } = useExerciseSearch(0, true);
   const [added, setAdded] = useState<Set<string>>(new Set());
   const t = useT();
   useEffect(() => {
@@ -44,7 +44,7 @@ export function ExercisePicker({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header + filters */}
-        <div className="border-b border-line p-4">
+        <div className="max-h-[64dvh] shrink-0 overflow-auto border-b border-line p-4">
           <div className="mb-3 flex items-center justify-between">
             <h3 className="text-lg font-semibold">{t("ex.chooseExercise")}</h3>
             <button
@@ -81,7 +81,7 @@ export function ExercisePicker({
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{ex.name}</p>
+                    <p className="line-clamp-2 text-sm font-medium">{ex.name}</p>
                     <p className="truncate text-xs text-faint">
                       {ex.primary_muscles.join(", ")}
                       {ex.equipment ? ` · ${ex.equipment}` : ""}
@@ -91,7 +91,7 @@ export function ExercisePicker({
               );
               const label = added.has(ex.id) ? t("ex.addAnother") : t("ex.add");
               return (
-                <li key={ex.id}>
+                <li key={ex.id} className="flex items-center">
                   {onPick ? (
                     <button
                       type="button"
@@ -99,18 +99,21 @@ export function ExercisePicker({
                         onPick(ex);
                         setAdded((prev) => new Set(prev).add(ex.id));
                       }}
-                      className="flex w-full items-center gap-3 rounded-xl p-2 text-left transition hover:bg-surface2/70"
+                      className="flex min-w-0 flex-1 items-center gap-2 rounded-xl p-2 text-left transition hover:bg-surface2/70"
                     >
                       {meta}
                       <span className="shrink-0 btn-primary rounded-lg px-3 py-1.5 text-sm">
-                        {label}
+                        <span className="sr-only sm:not-sr-only">{label}</span>
+                        <span className="sm:hidden" aria-hidden>
+                          {added.has(ex.id) ? <Check size={17} /> : <Plus size={17} />}
+                        </span>
                       </span>
                     </button>
                   ) : (
                     <form
                       action={addExerciseToDay}
                       onSubmit={() => setAdded((prev) => new Set(prev).add(ex.id))}
-                      className="flex items-center gap-3 rounded-xl p-2 transition hover:bg-surface2/70"
+                      className="flex min-w-0 flex-1 items-center gap-2 rounded-xl p-2 transition hover:bg-surface2/70"
                     >
                       <input type="hidden" name="day_id" value={dayId} />
                       <input type="hidden" name="routine_id" value={routineId} />
@@ -118,12 +121,17 @@ export function ExercisePicker({
                       {meta}
                       <button
                         type="submit"
+                        aria-label={label + " " + ex.name}
                         className="shrink-0 btn-primary rounded-lg px-3 py-1.5 text-sm"
                       >
-                        {label}
+                        <span className="sr-only sm:not-sr-only">{label}</span>
+                        <span className="sm:hidden" aria-hidden>
+                          {added.has(ex.id) ? <Check size={17} /> : <Plus size={17} />}
+                        </span>
                       </button>
                     </form>
                   )}
+                  {favoriteButton(ex)}
                 </li>
               );
             })}

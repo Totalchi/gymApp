@@ -103,6 +103,7 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
   }
 
   // Schema-doelen per oefening (rusttijd + rep-bereik + doel-RIR).
+  const links = new Map<string, number[]>();
   const notesByExercise: Record<string, string> = {};
   const restByExercise: Record<string, number> = {};
   const targetByExercise: Record<string, { repLow: number | null; repHigh: number | null }> = {};
@@ -110,16 +111,21 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
   if (session.day_id) {
     const { data: planned } = await supabase
       .from("routine_exercises")
-      .select("exercise_id, rest, reps, reps_max, unilateral, notes")
+      .select("exercise_id, rest, reps, reps_max, unilateral, notes, superset_group")
+      .order("position")
       .eq("day_id", session.day_id);
     for (const p of (planned ?? []) as {
       exercise_id: string;
       rest: string | null;
+      superset_group: number | null;
       notes: string | null;
       reps: number | null;
       reps_max: number | null;
       unilateral: boolean | null;
     }[]) {
+      const entries = links.get(p.exercise_id) ?? [];
+      entries.push(p.superset_group ?? 0);
+      links.set(p.exercise_id, entries);
       if (p.notes) notesByExercise[p.exercise_id] = p.notes;
       const secs = parseRestToSeconds(p.rest);
       if (secs) restByExercise[p.exercise_id] = secs;
@@ -154,6 +160,7 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
         image: meta?.image ?? null,
         restSeconds: restByExercise[s.exercise_id] ?? null,
         instruction: notesByExercise[s.exercise_id],
+        superset: links.get(s.exercise_id)?.shift() || null,
         previous: previousByExercise[s.exercise_id] ?? [],
         suggestion: suggestion && suggestion.kind === "up" ? suggestion : null,
         unilateral: s.unilateral ?? unilateralByExercise[s.exercise_id] ?? false,

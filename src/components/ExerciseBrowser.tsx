@@ -13,51 +13,53 @@ import { type Exercise } from "@/lib/types";
 
 export function ExerciseBrowser({ refreshKey = 0 }: { refreshKey?: number }) {
   const t = useT();
-  const { results, filters, footer } = useExerciseSearch(refreshKey);
+  const { results, filters, footer, favoriteButton } = useExerciseSearch(refreshKey);
   const [selected, setSelected] = useState<Exercise | null>(null);
   return (
     <div>
       <div className="mb-5 card-flat p-3">{filters}</div>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {results.map((ex) => (
-          <button
-            key={ex.id}
-            onClick={() => setSelected(ex)}
-            className="group flex flex-col overflow-hidden card text-left transition hover:-translate-y-0.5 hover:border-primary/40"
-          >
-            <div
-              className={`relative aspect-[5/4] w-full ${ex.image_urls?.[0] ? "bg-white" : "bg-surface2 text-primary"}`}
+          <div className="relative min-w-0" key={ex.id}>
+            <button
+              onClick={() => setSelected(ex)}
+              className="group flex h-full w-full flex-col overflow-hidden card text-left transition hover:-translate-y-0.5 hover:border-primary/40"
             >
-              {ex.image_urls?.[0] ? (
-                <Image
-                  src={ex.image_urls[0]}
-                  alt={ex.name}
-                  fill
-                  sizes="(max-width: 640px) 50vw, 25vw"
-                  className="object-contain transition group-hover:scale-105"
-                />
-              ) : (
-                <div className="flex h-full w-full items-center justify-center text-3xl">
-                  <Dumbbell
-                    aria-hidden="true"
-                    size={32}
-                    className="inline-block align-text-bottom"
+              <div
+                className={`relative aspect-[5/4] w-full ${ex.image_urls?.[0] ? "bg-white" : "bg-surface2 text-primary"}`}
+              >
+                {ex.image_urls?.[0] ? (
+                  <Image
+                    src={ex.image_urls[0]}
+                    alt={ex.name}
+                    fill
+                    sizes="(max-width: 640px) 50vw, 25vw"
+                    className="object-contain transition group-hover:scale-105"
                   />
-                </div>
-              )}
-              {ex.owner_id && (
-                <span className="absolute left-2 top-2 rounded-full bg-primary px-2 py-0.5 text-[10px] font-semibold text-primary-fg">
-                  {t("ex.own")}
-                </span>
-              )}
-            </div>
-            <div className="p-3">
-              <p className="line-clamp-2 text-sm font-semibold">{ex.name}</p>
-              <p className="truncate text-xs capitalize text-faint">
-                {[...ex.primary_muscles, ex.equipment].filter(Boolean).join(" · ")}
-              </p>
-            </div>
-          </button>
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center text-3xl">
+                    <Dumbbell
+                      aria-hidden="true"
+                      size={32}
+                      className="inline-block align-text-bottom"
+                    />
+                  </div>
+                )}
+                {ex.owner_id && (
+                  <span className="absolute left-2 top-2 rounded-full bg-primary px-2 py-0.5 text-[10px] font-semibold text-primary-fg">
+                    {t("ex.own")}
+                  </span>
+                )}
+              </div>
+              <div className="w-full p-3">
+                <p className="line-clamp-2 text-sm font-semibold">{ex.name}</p>
+                <p className="truncate text-xs capitalize text-faint">
+                  {[...ex.primary_muscles, ex.equipment].filter(Boolean).join(" · ")}
+                </p>
+              </div>
+            </button>
+            {favoriteButton(ex)}
+          </div>
         ))}
       </div>
       {footer}

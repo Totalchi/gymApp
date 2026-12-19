@@ -127,9 +127,18 @@ De pagina Vandaag toont eerst de meest recente open sessie. De trainingsweek beg
 
 De klok begint zodra de sessie wordt gemaakt. Bij het afronden kun je de duur corrigeren. Alleen aangevinkte sets met minstens één herhaling worden definitief bewaard. Een leeg gewicht kan voor lichaamsgewicht. Volume telt ook opwarmsets en telt bij eenzijdige oefeningen beide kanten. Schattingen van 1RM gebruiken alleen werksets met gewicht. De eenheid volgt de ingestelde voorkeur. Bestaande waarden worden bij wisselen van eenheid niet omgerekend.
 
+### Tijdens de training
+
+- In de bibliotheek en bij het toevoegen van een oefening kun je met de ster favorieten bewaren. Recent toont tot twintig oefeningen uit voltooide sessies met aangevinkte sets.
+- Bij een superset begint de rust na de laatste oefening van de ronde. Je kunt automatisch doorscrollen uitschakelen en via Naar oefening zelf kiezen.
+- Tik op het gewicht van een open set en open de schijvencalculator. Kies de stang en de beschikbare maten. De berekening gaat uit van voldoende paren van elke gekozen maat. De voorkeuren blijven per eenheid op dit toestel bewaard.
+- Scherm aanhouden geldt voor de open sessie zolang de browser dit ondersteunt en het toestel toestemming geeft.
+
 ### Database bijwerken
 
 Pas na migratie 0026 ook [0027_workout_save.sql](supabase/migrations/0027_workout_save.sql) toe voor opslag in één transactie. De functie controleert de eigenaar, vergrendelt de sessie en voorkomt dat een late automatische opslag een afgeronde sessie overschrijft. De migratie past de volumeberekening aan zonder historische rijen te verwijderen.
+
+Pas daarna [0028_exercise_favorites.sql](supabase/migrations/0028_exercise_favorites.sql) toe voor de persoonlijke favorieten en recente oefeningen.
 
 Op een installatie met 0026 gebruikt de app bij een ontbrekende functie de bestaande tabellen. Dan zijn de afzonderlijke schrijfacties niet atomair en kunnen oude onafgevinkte sets in de database-totalen blijven meetellen. Bewerk een sessie op één toestel tegelijk. Een lokaal concept hoort bij de browser waarin je het invulde. Voor het openen en definitief opslaan van een training is een verbinding nodig.
 

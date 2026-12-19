@@ -18,6 +18,8 @@ import {
   RotateCcw,
   ZoomIn,
 } from "lucide-react";
+import { ScreenLock } from "./ScreenLock";
+import { afterSet } from "@/lib/supersets";
 import { validPerformedSet, volumeOf } from "@/lib/training";
 import Image from "next/image";
 import Link from "next/link";
@@ -46,6 +48,7 @@ interface Group {
   image: string | null;
   restSeconds: number | null;
   instruction?: string;
+  superset?: number | null;
   previous: { weight: number | null; reps: number | null }[];
   suggestion: ProgressionSuggestion | null;
   unilateral: boolean;
@@ -59,6 +62,7 @@ export interface LoggerInitialGroup {
   image: string | null;
   restSeconds: number | null;
   instruction?: string;
+  superset?: number | null;
   previous: { weight: number | null; reps: number | null }[];
   suggestion?: ProgressionSuggestion | null;
   unilateral?: boolean;
@@ -144,6 +148,7 @@ export function WorkoutLogger({
       image: g.image,
       restSeconds: g.restSeconds ?? null,
       instruction: g.instruction,
+      superset: g.superset,
       previous: g.previous,
       suggestion: g.suggestion ?? null,
       unilateral: g.unilateral ?? false,
@@ -166,6 +171,22 @@ export function WorkoutLogger({
   const [undo, setUndo] = useState<Group[] | null>(null);
   const review = useRef<HTMLDialogElement>(null);
   const [showPlates, setShowPlates] = useState(false);
+  const [plateTarget, setPlateTarget] = useState<{ gi: number; si: number } | null>(null);
+  const [autoScroll, setAutoScroll] = useState(true);
+  const [jumpTo, setJumpTo] = useState<number | null>(null);
+  useEffect(() => {
+    try {
+      setAutoScroll(localStorage.getItem("gymapp-auto-scroll") !== "off");
+    } catch {}
+  }, []);
+  function goTo(index: number) {
+    document.getElementById("lift-" + index)?.scrollIntoView({
+      block: "start",
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "instant"
+        : "smooth",
+    });
+  }
   const [showAdd, setShowAdd] = useState(false);
   const [swapIdx, setSwapIdx] = useState<number | null>(null);
   const [detailEx, setDetailEx] = useState<Exercise | null>(null);
@@ -180,6 +201,8 @@ export function WorkoutLogger({
 
   function moveGroup(gi: number, dir: -1 | 1) {
     setUndo(null);
+    setPlateTarget(null);
+    setJumpTo(null);
     setGroups((prev) => {
       const ni = gi + dir;
       if (ni < 0 || ni >= prev.length) return prev;
@@ -192,6 +215,8 @@ export function WorkoutLogger({
 
   function removeGroup(gi: number) {
     setUndo(groups);
+    setPlateTarget(null);
+    setJumpTo(null);
     setGroups((prev) => prev.filter((_, i) => i !== gi));
     closeMenu();
   }
@@ -209,6 +234,8 @@ export function WorkoutLogger({
 
   function swapExercise(ex: Exercise) {
     setUndo(groups);
+    setPlateTarget(null);
+    setJumpTo(null);
     setGroups((prev) =>
       prev.map((g, i) =>
         i !== swapIdx
@@ -228,6 +255,7 @@ export function WorkoutLogger({
               image: ex.image_urls?.[0] ?? null,
               restSeconds: null,
               instruction: undefined,
+              superset: null,
               previous: [],
               suggestion: null,
               unilateral: false,
@@ -589,11 +617,19 @@ export function WorkoutLogger({
       return;
     }
     updateSet(gi, si, "completed", willComplete);
-    if (willComplete && !editing && restDuration > 0) {
+    if (willComplete && !editing) {
       try {
         navigator.vibrate?.(18);
       } catch {}
-      startRest(groups[gi].restSeconds ?? restDuration);
+      const step = afterSet(groups, gi, si);
+      setJumpTo(step.target >= 0 ? step.target : null);
+      if (step.rest && restDuration > 0) startRest(groups[gi].restSeconds ?? restDuration);
+      else stopRest();
+      if (autoScroll && step.target >= 0 && step.target !== gi) {
+        requestAnimationFrame(() => goTo(step.target));
+      }
+    } else {
+      setJumpTo(null);
     }
   }
 
@@ -624,6 +660,8 @@ export function WorkoutLogger({
 
   function removeSet(gi: number, si: number) {
     setUndo(groups);
+    setPlateTarget(null);
+    setJumpTo(null);
     setGroups((prev) =>
       prev.map((g, i) => (i !== gi ? g : { ...g, sets: g.sets.filter((_, j) => j !== si) })),
     );
@@ -631,6 +669,7 @@ export function WorkoutLogger({
 
   // Voeg een warmup-set toe bovenaan (telt niet mee in records/1RM).
   function addWarmup(gi: number) {
+    setPlateTarget(null);
     setUndo(null);
     setGroups((prev) =>
       prev.map((g, i) => {
@@ -655,7 +694,23 @@ export function WorkoutLogger({
   const durationOk =
     !duration || (+duration > 0 && Number.isInteger(+duration) && +duration <= 1440);
   const volume = volumeOf(logged);
-  const next = groups.findIndex((g) => g.sets.some((s) => !s.completed));
+  const next =
+    jumpTo != null && groups[jumpTo]?.sets.some((s) => !s.completed)
+      ? jumpTo
+      : groups.findIndex((g) => g.sets.some((s) => !s.completed));
+  const linked = groups.filter(
+    (g) =>
+      g.superset != null && groups.some((other) => other !== g && other.superset === g.superset),
+  );
+  const plateGroup = plateTarget ? groups[plateTarget.gi] : undefined;
+  const plateSet = plateTarget ? plateGroup?.sets[plateTarget.si] : undefined;
+  function openPlates() {
+    if (!plateSet || plateSet.completed) {
+      const si = groups[next]?.sets.findIndex((s) => !s.completed);
+      setPlateTarget(next >= 0 && si >= 0 ? { gi: next, si } : null);
+    }
+    setShowPlates(true);
+  }
 
   async function stopWorkout() {
     if (!valid || !durationOk || finishing.current) return;
@@ -708,7 +763,7 @@ export function WorkoutLogger({
           <button
             type="button"
             className="grid size-11 place-items-center"
-            onClick={() => setShowPlates(true)}
+            onClick={openPlates}
             aria-label={t("plate.title")}
           >
             <Calculator size={20} />
@@ -762,6 +817,8 @@ export function WorkoutLogger({
           className="flex min-h-11 items-center justify-center gap-2 bg-primary/10 text-primary"
           onClick={() => {
             setGroups(undo);
+            setPlateTarget(null);
+            setJumpTo(null);
             setUndo(null);
           }}
         >
@@ -770,6 +827,29 @@ export function WorkoutLogger({
       )}
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <div className="mx-auto max-w-3xl space-y-4 px-2 py-4 sm:px-4">
+          {!editing && (
+            <div className="flex flex-wrap items-center justify-between gap-1 px-1">
+              <ScreenLock />
+              {groups.length > 1 && (
+                <select
+                  aria-label={t("log.jump")}
+                  value=""
+                  onChange={(e) => goTo(Number(e.target.value))}
+                  className="min-h-11 max-w-[48%] truncate rounded-xl bg-surface px-2 text-sm text-muted"
+                >
+                  <option value="" disabled>
+                    {t("log.jump")}
+                  </option>
+                  {groups.map((g, i) => (
+                    <option key={i} value={i}>
+                      {g.sets.every((s) => s.completed) ? "✓ " : ""}
+                      {g.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          )}
           {groups.length === 0 && (
             <div className="py-8 text-center">
               <Dumbbell size={44} className="mx-auto mb-4 text-primary" />
@@ -782,6 +862,32 @@ export function WorkoutLogger({
               id={`lift-${gi}`}
               className={`card scroll-mt-3 ${next === gi ? "border-primary/50" : ""}`}
             >
+              {linked.includes(g) && (
+                <div className="flex flex-wrap items-center justify-between gap-1 rounded-t-2xl bg-primary/10 px-3 py-2 text-xs text-primary">
+                  <strong>
+                    Superset {g.superset} · {t("log.round")}
+                  </strong>
+                  {!editing && (
+                    <label className="flex min-h-8 items-center gap-1">
+                      <input
+                        className="size-4"
+                        type="checkbox"
+                        checked={autoScroll}
+                        onChange={(e) => {
+                          setAutoScroll(e.target.checked);
+                          try {
+                            localStorage.setItem(
+                              "gymapp-auto-scroll",
+                              e.target.checked ? "on" : "off",
+                            );
+                          } catch {}
+                        }}
+                      />
+                      {t("log.auto")}
+                    </label>
+                  )}
+                </div>
+              )}
               <header className="flex items-center gap-2 border-b border-line px-3 py-3">
                 <button
                   type="button"
@@ -978,6 +1084,7 @@ export function WorkoutLogger({
                         onChange={(v) => updateSet(gi, si, "reps", v)}
                       />
                       <NumInput
+                        onSelectField={() => setPlateTarget({ gi, si })}
                         label={unit}
                         value={s.weight}
                         step="0.5"
@@ -1108,7 +1215,7 @@ export function WorkoutLogger({
           </div>
           {next !== -1 && (
             <button
-              onClick={() => document.getElementById("lift-" + next)?.scrollIntoView()}
+              onClick={() => goTo(next)}
               className="btn-ghost grid size-11 place-items-center p-0"
               aria-label={t("log.next")}
             >
@@ -1193,7 +1300,22 @@ export function WorkoutLogger({
           )}
         </div>
       </dialog>
-      {showPlates && <PlateCalculator onClose={() => setShowPlates(false)} />}
+      {showPlates && (
+        <PlateCalculator
+          initial={plateSet ? num(plateSet.weight) : null}
+          exercise={
+            plateGroup && plateTarget
+              ? plateGroup.name + " · " + t("wk.set") + " " + (plateTarget.si + 1)
+              : undefined
+          }
+          onApply={
+            plateSet && plateTarget && !plateSet.completed
+              ? (value) => updateSet(plateTarget.gi, plateTarget.si, "weight", String(value))
+              : undefined
+          }
+          onClose={() => setShowPlates(false)}
+        />
+      )}
       {showAdd && <ExercisePicker onPick={addExercise} onClose={() => setShowAdd(false)} />}
       {swapIdx !== null && (
         <ExercisePicker onPick={swapExercise} onClose={() => setSwapIdx(null)} />
@@ -1204,6 +1326,7 @@ export function WorkoutLogger({
 }
 
 function NumInput({
+  onSelectField,
   id,
   label,
   value,
@@ -1213,6 +1336,7 @@ function NumInput({
   placeholder,
 }: {
   id?: string;
+  onSelectField?: () => void;
   label: string;
   value: string;
   onChange: (v: string) => void;
@@ -1226,7 +1350,10 @@ function NumInput({
       id={id}
       aria-label={label}
       onInput={(e) => e.currentTarget.setCustomValidity("")}
-      onFocus={(e) => e.target.select()}
+      onFocus={(e) => {
+        e.target.select();
+        onSelectField?.();
+      }}
       inputMode={step === "1" ? "numeric" : "decimal"}
       step={step}
       min="0"

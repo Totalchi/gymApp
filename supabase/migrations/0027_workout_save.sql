@@ -36,12 +36,12 @@ begin
     where id = p_session and user_id = auth.uid();
 end;
 $$;
-revoke all on function public.store_training(uuid,jsonb,text,integer,boolean,boolean) from public;
+revoke all on function public.store_training(uuid,jsonb,text,integer,boolean,boolean) from public, anon;
 grant execute on function public.store_training(uuid,jsonb,text,integer,boolean,boolean) to authenticated;
 -- Aggregaties: alleen afgeronde sessies tellen mee.
 create or replace function public.user_workout_totals()
 returns table (workouts bigint, sets bigint, volume numeric)
-language sql stable
+language sql stable security invoker set search_path = ''
 as $$
   with mine as (
     select id as sid from public.workout_sessions
@@ -60,7 +60,7 @@ $$;
 
 create or replace function public.user_daily_volume()
 returns table (day date, volume numeric)
-language sql stable
+language sql stable security invoker set search_path = ''
 as $$
   with mine as (
     select id as sid, (performed_at at time zone 'Europe/Brussels')::date as day
@@ -78,7 +78,7 @@ $$;
 
 create or replace function public.user_muscle_volume(p_since timestamptz)
 returns table (muscle text, volume numeric)
-language sql stable
+language sql stable security invoker set search_path = ''
 as $$
   with my_sets as (
     select exercise_id,
