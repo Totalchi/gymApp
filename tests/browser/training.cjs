@@ -281,15 +281,23 @@ const assert = require("node:assert/strict");
     });
     await page.getByText("Kopie klaar om te uploaden.").waitFor();
     await uploadPhoto.click();
-    await page.getByText("Vergelijk twee foto’s").click();
-    await page.locator("details[open] img").first().scrollIntoViewIfNeeded();
+    const compare = page.getByRole("button", { name: "Vergelijk twee foto’s" });
+    await compare.click();
+    await page.locator("#photo-pair img").first().scrollIntoViewIfNeeded();
     await page.waitForFunction(
       () =>
-        document.querySelectorAll("details[open] img").length === 2 &&
-        Array.from(document.querySelectorAll("details[open] img")).every(
+        document.querySelectorAll("#photo-pair img").length === 2 &&
+        Array.from(document.querySelectorAll("#photo-pair img")).every(
           (x) => x.naturalWidth === 300,
         ),
     );
+    assert.equal(await compare.getAttribute("aria-expanded"), "true");
+    const pair = await page
+      .locator("#photo-pair img")
+      .evaluateAll((images) => images.map((img) => img.src));
+    assert.equal(new Set(pair).size, 2);
+    await compare.click();
+    await page.locator("#photo-pair").waitFor({ state: "hidden" });
     console.log("Both private images loaded correctly in compare mode");
     assert.deepEqual(issues, []);
   } finally {

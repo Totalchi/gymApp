@@ -159,7 +159,10 @@ export function PhotoForm({ today, initial }: { today: string; initial: Photo[] 
         </fieldset>
       </form>{" "}
       <PhotoCompare
-        key={photos.map((p) => p.id).join()}
+        key={photos
+          .map((p) => p.id)
+          .sort()
+          .join()}
         photos={photos.map(({ id, taken_on }) => ({ id, taken_on }))}
       />
       {photos.length === 0 ? (
