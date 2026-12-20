@@ -1,5 +1,13 @@
 const http = require("http");
 const user = { id: "test-user", email: "test@example.invalid", role: "authenticated" };
+let profile = { weight_unit: "kg", legacy_kg_confirmed: false };
+let moves = 0;
+let planned = null;
+const goals = [];
+let lastPhoto = null;
+const progressPhotos = [];
+const files = new Map();
+let rotating = false;
 const days = [
   { id: "push", name: "Borst & triceps", day_type: "push", weekday: 5, day_order: 0 },
   { id: "pull", name: "Rug & biceps", day_type: "pull", weekday: 0, day_order: 1 },
@@ -55,6 +63,9 @@ const synced = new Map();
 for (const day of days)
   day.routine_exercises = ex.slice(0, 2).map((e, i) => ({
     exercise_id: e.id,
+    id: day.id + "-" + i,
+    day_id: day.id,
+    exercise: e,
     position: i,
     sets: 3,
     reps: 8,
@@ -71,8 +82,15 @@ http
     const endpoint = url.pathname.split("/").pop();
     const single = req.headers.accept?.includes("object+json");
     const rows = (a) => (single ? (a[0] ?? null) : a);
-    let body = "";
-    for await (const chunk of req) body += chunk;
+    const parts = [];
+    for await (const chunk of req) parts.push(chunk);
+    const raw = Buffer.concat(parts);
+    const body = raw.toString();
+    if (req.method === "GET" && files.has(url.pathname)) {
+      res.setHeader("Content-Type", "image/jpeg");
+      res.end(files.get(url.pathname));
+      return;
+    }
     res.setHeader("Access-Control-Allow-Origin", "*");
     res.setHeader("Access-Control-Allow-Headers", "*");
     res.setHeader("Access-Control-Expose-Headers", "*");
@@ -82,7 +100,30 @@ http
       return;
     }
     let response = [];
+    if (
+      url.pathname.startsWith("/storage/v1/object/gym-progress-private/test-user/") &&
+      req.method === "POST"
+    ) {
+      // Return the JPEG part of the test multipart request on authenticated reads.
+      const start = raw.indexOf(Buffer.from([255, 216]));
+      const end = raw.lastIndexOf(Buffer.from([255, 217]));
+      if (start >= 0 && end > start) files.set(url.pathname, raw.subarray(start, end + 2));
+      lastPhoto = {
+        bytes: Number(req.headers["content-length"]),
+        jpeg: body.includes("image/jpeg"),
+        original: body.includes("test-private-marker"),
+      };
+      res.end(JSON.stringify({ Key: url.pathname }));
+      return;
+    }
     switch (endpoint) {
+      case "progress_photos":
+        if (req.method === "POST") progressPhotos.push(JSON.parse(body));
+        response = rows(progressPhotos.filter((p) => !q.has("id") || q.get("id") === "eq." + p.id));
+        break;
+      case "photo-check":
+        response = { lastPhoto, progressPhotos };
+        break;
       case "user":
         response = user;
         break;
@@ -98,15 +139,28 @@ http
             res.statusCode = 400;
             break;
           }
+          profile = { ...profile, ...payload };
           response = rows([{ id: user.id }]);
           break;
         }
-        response = rows([{ display_name: "Test User", role: "coach" }]);
+        response = rows([{ display_name: "Test User", role: "coach", ...profile }]);
+        break;
+      case "goals":
+        if (req.method === "POST") {
+          goals.push({ ...JSON.parse(body), id: "target" + goals.length });
+        }
+        response = rows(goals);
         break;
       case "routines":
+        if (req.method === "PATCH") {
+          rotating = JSON.parse(body).rotate_days;
+          response = rows([{ id: "r1" }]);
+          break;
+        }
         response = rows([
           {
             id: "r1",
+            rotate_days: rotating,
             name: "Push / Pull / Legs",
             description: "Kracht en spieropbouw",
             user_id: user.id,
@@ -121,7 +175,35 @@ http
         ]);
         break;
       case "routine_days":
-        response = days.map((d) => ({ ...d, routine_exercises: [] }));
+        response = days;
+        break;
+      case "plan_from_session": {
+        planned = JSON.parse(body);
+        response = planned.p_new;
+        break;
+      }
+      case "planned":
+        response = planned;
+        break;
+      case "arrange_routine": {
+        const data = JSON.parse(body);
+        if (++moves === 1) {
+          res.statusCode = 409;
+          response = { message: "Stale list" };
+          break;
+        }
+        const key = data.p_day ? "position" : "day_order";
+        const list = data.p_day ? days.find((d) => d.id === data.p_day).routine_exercises : days;
+        list.forEach((r) => (r[key] = data.p_ids.indexOf(r.id)));
+        list.sort((a, b) => a[key] - b[key]);
+        response = null;
+        break;
+      }
+      case "body_metrics":
+        response = rows([
+          { id: "b1", weight: 80, waist: 82, measured_at: "2026-03-05" },
+          { id: "b2", weight: 82, waist: 85, measured_at: "2026-02-02" },
+        ]);
         break;
       case "workout_sessions":
         if (q.has("workout_sets.exercise_id")) {
@@ -162,7 +244,13 @@ http
         }
         response = q.has("session.user_id")
           ? dates.flatMap((session, i) =>
-              sets.map((s) => ({ ...s, session, weight: s.weight - i * 1.25, completed: true })),
+              sets.map((s) => ({
+                ...s,
+                session,
+                session_id: session.id,
+                weight: s.weight - i * 1.25,
+                completed: true,
+              })),
             )
           : saved;
         break;
@@ -218,6 +306,7 @@ http
         break;
       }
       case "reset-test":
+        synced.delete("live");
         saved = sets;
         active.completed_at = null;
         failures = 0;

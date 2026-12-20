@@ -72,6 +72,7 @@ export interface WorkoutSet {
   exercise_name: string | null;
   set_number: number;
   reps: number | null;
+  input_unit?: "kg" | "lb" | null;
   weight: number | null;
   one_rep_max: number | null;
   rir: number | null;
@@ -120,7 +121,8 @@ export interface Comment {
 export interface Goal {
   id: string;
   user_id: string;
-  kind: "bodyweight" | "lift";
+  kind: "bodyweight" | "lift" | "weekly" | "reps" | "load_reps";
+  target_reps?: number | null;
   exercise_id: string | null;
   target: number;
   created_at: string;
@@ -134,6 +136,7 @@ export interface RoutineExercise {
   sets: number;
   reps: number;
   reps_max: number | null;
+  input_unit?: "kg" | "lb" | null;
   weight: number | null;
   one_rep_max: number | null;
   rir: number | null;
@@ -175,6 +178,7 @@ export interface BodyMetric {
   id: string;
   user_id: string;
   measured_at: string;
+  input_unit?: "kg" | "lb" | null;
   weight: number | null;
   body_fat: number | null;
   chest: number | null;

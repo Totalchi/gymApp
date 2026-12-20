@@ -1,3 +1,5 @@
+import { UnitProvider } from "@/components/UnitProvider";
+import { weightRow } from "@/lib/units";
 import { redirect } from "next/navigation";
 import { ProgressPanel } from "@/components/ProgressPanel";
 import { RANGES } from "@/lib/insights";
@@ -10,7 +12,7 @@ import { createClient } from "@/lib/supabase/server";
 import { Header } from "@/components/Header";
 import { type ChartPoint } from "@/components/LineChart";
 import { estimateOneRepMax } from "@/lib/rir";
-import { getT } from "@/lib/serverLang";
+import { getT, getUnit } from "@/lib/serverLang";
 
 export default async function ProgressPage({
   searchParams,
@@ -58,7 +60,8 @@ export default async function ProgressPage({
     all.push(...(data as unknown as WorkRow[]));
     if (data.length < size) break;
   }
-  const sets = filterWork(all, user.id, since, today);
+  const unit = await getUnit();
+  const sets = filterWork(all, user.id, since, today).map((s) => weightRow(s, unit));
   const { regions, lifts } = summarize(sets);
   // Groepeer per oefening, en daarbinnen per dag het beste geschatte 1RM.
   const byExercise = new Map<string, { name: string; perDay: Map<string, number> }>();
@@ -111,14 +114,16 @@ export default async function ProgressPage({
             {t("nav.stats")} →
           </Link>
         </div>
-        <ProgressPanel
-          range={range}
-          failed={failed}
-          regions={regions}
-          lifts={lifts}
-          charts={charts}
-          total={sets.length}
-        />
+        <UnitProvider unit={unit} key={unit}>
+          <ProgressPanel
+            range={range}
+            failed={failed}
+            regions={regions}
+            lifts={lifts}
+            charts={charts}
+            total={sets.length}
+          />
+        </UnitProvider>
         <Link
           href="/history"
           className="my-4 inline-flex min-h-11 items-center text-sm font-semibold text-primary"

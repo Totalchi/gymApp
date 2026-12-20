@@ -1,3 +1,4 @@
+import { fromKg } from "@/lib/units";
 import { createClient } from "@/lib/supabase/server";
 import { getLang, getUnit } from "@/lib/serverLang";
 import type { Exercise } from "@/lib/types";
@@ -58,7 +59,15 @@ export async function GET() {
         weekday: day.weekday,
         routineId: routine.id,
         routine: routine.name,
-        entries: (day.routine_exercises ?? []).sort((a, b) => a.position - b.position),
+        entries: (day.routine_exercises ?? [])
+          .map((e) => ({
+            ...e,
+            kg: e.weight,
+            maxKg: e.one_rep_max,
+            weight: fromKg(e.weight, unit),
+            one_rep_max: fromKg(e.one_rep_max, unit),
+          }))
+          .sort((a, b) => a.position - b.position),
       });
     }
   }
@@ -67,7 +76,11 @@ export async function GET() {
     const byId: Kit["previous"] = Object.create(null);
     for (const s of (session.workout_sets ?? []).sort((a, b) => a.set_number - b.set_number)) {
       if (!s.completed || s.set_type === "warmup" || previous[s.exercise_id]) continue;
-      (byId[s.exercise_id] ??= []).push({ weight: s.weight, reps: s.reps });
+      (byId[s.exercise_id] ??= []).push({
+        kg: s.weight,
+        weight: fromKg(s.weight, unit),
+        reps: s.reps,
+      });
     }
     Object.assign(previous, byId);
   }

@@ -1,4 +1,5 @@
 "use server";
+import { gymDay } from "@/lib/training";
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -16,44 +17,75 @@ async function requireUser() {
 export async function uploadProgressPhoto(formData: FormData) {
   const { supabase, user } = await requireUser();
   const file = formData.get("photo");
-  if (!(file instanceof File) || file.size === 0) return;
-  if (file.size > 8 * 1024 * 1024) return;
+  if (!(file instanceof File) || file.size === 0) return false;
+  if (file.size > 8 * 1024 * 1024) return false;
 
-  const takenOn =
-    String(formData.get("taken_on") ?? "") || new Date().toISOString().slice(0, 10);
+  const takenOn = String(formData.get("taken_on") ?? "") || gymDay(new Date());
   const shared = formData.get("shared_with_coach") != null;
 
-  const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
-  const path = `${user.id}/${crypto.randomUUID()}.${ext}`;
-  const { error: upErr } = await supabase.storage
-    .from("progress-photos")
-    .upload(path, file, { contentType: file.type, upsert: false });
-  if (upErr) return;
-
-  const { data } = supabase.storage.from("progress-photos").getPublicUrl(path);
-  await supabase.from("progress_photos").insert({
+  const ext = new Map([
+    ["image/jpeg", "jpg"],
+    ["image/png", "png"],
+    ["image/webp", "webp"],
+    ["image/avif", "avif"],
+    ["image/heic", "heic"],
+    ["image/heif", "heif"],
+  ]).get(file.type);
+  if (!ext) return false;
+  const id = crypto.randomUUID();
+  const path = user.id + "/" + id + "." + ext;
+  const bucket = supabase.storage.from("gym-progress-private");
+  const { error: failed } = await bucket.upload(path, file, {
+    contentType: file.type,
+    upsert: false,
+  });
+  if (failed) return false;
+  const { error } = await supabase.from("progress_photos").insert({
+    id,
     user_id: user.id,
-    url: data.publicUrl,
+    url: "/api/progress-photo/" + id,
     path,
     taken_on: takenOn,
     shared_with_coach: shared,
   });
+  if (error) {
+    await bucket.remove([path]);
+    return false;
+  }
   revalidatePath("/body");
+  return { id, taken_on: takenOn, shared_with_coach: shared };
 }
 
 export async function deleteProgressPhoto(formData: FormData) {
-  const { supabase } = await requireUser();
+  const { supabase, user } = await requireUser();
   const id = String(formData.get("id"));
-  const path = String(formData.get("path"));
-  if (path) await supabase.storage.from("progress-photos").remove([path]);
-  await supabase.from("progress_photos").delete().eq("id", id);
+  const { data } = await supabase
+    .from("progress_photos")
+    .select("path")
+    .eq("id", id)
+    .eq("user_id", user.id)
+    .single();
+  if (!data || !data.path.startsWith(user.id + "/")) return;
+  const { error } = await supabase.storage.from("gym-progress-private").remove([data.path]);
+  if (error) redirect("/body?upload=failed");
+  await supabase
+    .from("progress_photos")
+    .delete()
+    .eq("id", id)
+    .eq("user_id", user.id)
+    .throwOnError();
   revalidatePath("/body");
 }
 
 export async function togglePhotoShared(formData: FormData) {
-  const { supabase } = await requireUser();
+  const { supabase, user } = await requireUser();
   const id = String(formData.get("id"));
   const shared = String(formData.get("shared")) === "true";
-  await supabase.from("progress_photos").update({ shared_with_coach: shared }).eq("id", id);
+  await supabase
+    .from("progress_photos")
+    .update({ shared_with_coach: shared })
+    .eq("id", id)
+    .eq("user_id", user.id)
+    .throwOnError();
   revalidatePath("/body");
 }

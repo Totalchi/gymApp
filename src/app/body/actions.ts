@@ -1,4 +1,6 @@
 "use server";
+import { gymDay } from "@/lib/training";
+import { unitLabel, toKg } from "@/lib/units";
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -14,7 +16,9 @@ async function requireUser() {
 }
 
 function toNum(v: FormDataEntryValue | null): number | null {
-  const s = String(v ?? "").replace(",", ".").trim();
+  const s = String(v ?? "")
+    .replace(",", ".")
+    .trim();
   if (s === "") return null;
   const n = parseFloat(s);
   return Number.isFinite(n) ? n : null;
@@ -22,14 +26,13 @@ function toNum(v: FormDataEntryValue | null): number | null {
 
 export async function addBodyMetric(formData: FormData) {
   const { supabase, user } = await requireUser();
-  const measuredAt =
-    String(formData.get("measured_at") ?? "").trim() ||
-    new Date().toISOString().slice(0, 10);
+  const measuredAt = String(formData.get("measured_at") ?? "").trim() || gymDay(new Date());
 
   const row = {
     user_id: user.id,
     measured_at: measuredAt,
-    weight: toNum(formData.get("weight")),
+    input_unit: unitLabel(formData.get("unit")),
+    weight: toKg(toNum(formData.get("weight")), unitLabel(formData.get("unit"))),
     body_fat: toNum(formData.get("body_fat")),
     chest: toNum(formData.get("chest")),
     waist: toNum(formData.get("waist")),
@@ -38,7 +41,7 @@ export async function addBodyMetric(formData: FormData) {
     notes: String(formData.get("notes") ?? "").trim() || null,
   };
 
-  await supabase.from("body_metrics").insert(row);
+  await supabase.from("body_metrics").insert(row).throwOnError();
   revalidatePath("/body");
 }
 

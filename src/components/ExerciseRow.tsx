@@ -1,4 +1,6 @@
 "use client";
+import { MoveControls, type MoveProps } from "./MoveControls";
+import { fromKg } from "@/lib/units";
 
 import { Dumbbell, ZoomIn, Flame, Link2, MoveHorizontal } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
@@ -25,9 +27,11 @@ import type { Exercise, RoutineExerciseWithExercise } from "@/lib/types";
 
 export function ExerciseRow({
   item,
+  order,
   routineId,
 }: {
   item: RoutineExerciseWithExercise;
+  order: MoveProps;
   routineId: string;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -40,7 +44,8 @@ export function ExerciseRow({
       ? `${item.reps}-${item.reps_max}`
       : String(item.reps),
   );
-  const [weight, setWeight] = useState(item.weight != null ? String(item.weight) : "");
+  const unit = useUnit();
+  const [weight, setWeight] = useState(String(fromKg(item.weight, unit) ?? ""));
   const [restStr, setRestStr] = useState(item.rest ?? "");
   // RIR: één veld dat ook een bereik aankan, bv. "2-3".
   const [rirInput, setRirInput] = useState(
@@ -60,7 +65,7 @@ export function ExerciseRow({
   const [unilateral, setUnilateral] = useState(item.unilateral ?? false);
   const [warmups, setWarmups] = useState(item.warmup_sets ?? 0);
   const [, startTransition] = useTransition();
-  const unit = useUnit();
+
   const t = useT();
   const en = useLang() === "en";
   const [saving, setSaving] = useState(false);
@@ -146,6 +151,8 @@ export function ExerciseRow({
       <input type="hidden" name="id" value={item.id} />
       <input type="hidden" name="routine_id" value={routineId} />
       <input type="hidden" name="day_id" value={item.day_id} />
+      <input type="hidden" name="unit" value={unit} />
+      <input type="hidden" name="baseline" value={item.weight ?? ""} />
       <input type="hidden" name="notes" value={notes} />
 
       <fieldset disabled={saving} className="min-w-0">
@@ -201,6 +208,7 @@ export function ExerciseRow({
             </div>
           </div>
 
+          <MoveControls name={item.exercise.name} options={order} />
           <div className="space-y-3">
             <div
               className="flex flex-wrap gap-1.5"

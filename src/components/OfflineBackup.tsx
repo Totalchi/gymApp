@@ -1,4 +1,5 @@
 "use client";
+import { displayKg } from "@/lib/units";
 import { useState } from "react";
 import { validJob, type Job } from "@/lib/offlineTraining";
 import { enqueue, drain, owner, drafts, queued } from "@/lib/device";
@@ -25,7 +26,9 @@ export function Backup({ job, en }: { job: Job; en: boolean }) {
         <div className="flex justify-between gap-2 py-1" key={i}>
           <span>{s.exercise_name}</span>
           <b>
-            {s.weight != null ? s.weight + " × " : ""}
+            {s.weight != null
+              ? displayKg(s.weight, s.input_unit ?? "kg") + " " + (s.input_unit ?? "kg") + " × "
+              : ""}
             {s.reps}
           </b>
         </div>

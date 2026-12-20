@@ -1,4 +1,13 @@
 "use client";
+import {
+  storedWeight,
+  fromKg,
+  displayKg,
+  toKg,
+  unitLabel,
+  type WeightUnit,
+  weightRow,
+} from "@/lib/units";
 
 import { useEffect, useRef, useState } from "react";
 import {
@@ -78,6 +87,9 @@ export interface LoggerInitialGroup {
   sets: {
     reps: number | null;
     weight: number | null;
+    kg?: number | null;
+    maxKg?: number | null;
+    source?: WeightUnit | null;
     oneRm: number | null;
     rir: number | null;
     setType: SetType;
@@ -91,15 +103,19 @@ function num(s: string): number | null {
 }
 
 /** Zet de logger-state om naar rijen voor de database. */
-function flattenGroups(groups: Group[]) {
+function flattenGroups(groups: Group[], unit: WeightUnit) {
   return groups.flatMap((g, gi) =>
     g.sets.map((s, idx) => ({
       exercise_id: g.exerciseId,
       exercise_name: g.name,
       set_number: idx + 1,
       reps: num(s.reps),
-      weight: num(s.weight),
-      one_rep_max: num(s.oneRm),
+      weight: storedWeight(num(s.weight), unit, s.kg),
+      input_unit:
+        s.completed && s.kg != null && fromKg(s.kg, unit) === num(s.weight) && s.source
+          ? s.source
+          : unit,
+      one_rep_max: storedWeight(num(s.oneRm), unit, s.maxKg),
       rir: num(s.rir),
       set_type: s.setType,
       completed: s.completed,
@@ -197,6 +213,9 @@ export function WorkoutLogger({
       repTarget: g.repTarget ?? null,
       sets: g.sets.map((s) => ({
         reps: s.reps != null ? String(s.reps) : "",
+        kg: s.kg,
+        maxKg: s.maxKg,
+        source: s.source,
         weight: s.weight != null ? String(s.weight) : "",
         oneRm: s.oneRm != null ? String(s.oneRm) : "",
         rir: s.rir != null ? String(s.rir) : "",
@@ -321,7 +340,10 @@ export function WorkoutLogger({
   async function loadPrevious(exerciseId: string, untouched?: SetRow) {
     if (cached) {
       const previous = Object.hasOwn(cached.previous, exerciseId)
-        ? cached.previous[exerciseId]
+        ? cached.previous[exerciseId].map((p) => ({
+            ...p,
+            weight: fromKg(p.kg ?? toKg(p.weight, cached.unit), unit),
+          }))
         : [];
       // addExercise appends the new row after starting this lookup.
       await Promise.resolve();
@@ -359,7 +381,9 @@ export function WorkoutLogger({
       .limit(1)
       .maybeSingle();
     if (!data || finishing.current) return;
-    const previous = data.workout_sets.sort((a, b) => a.set_number - b.set_number);
+    const previous = data.workout_sets
+      .map((s) => ({ ...weightRow(s, unit), kg: s.weight }))
+      .sort((a, b) => a.set_number - b.set_number);
     setGroups((prev) =>
       prev.map((g) =>
         g.exerciseId === exerciseId
@@ -473,7 +497,25 @@ export function WorkoutLogger({
       if (raw) {
         const draft = JSON.parse(raw);
         if (Array.isArray(draft.groups) && Boolean(draft.editing) === editing) {
-          setGroups(draft.groups);
+          const old = unitLabel(draft.unit);
+          const convert = (v: string, original?: number | null) =>
+            String(fromKg(storedWeight(num(v), old, original), unit) ?? "");
+          setGroups(
+            old === unit
+              ? draft.groups
+              : draft.groups.map((g: Group) => ({
+                  ...g,
+                  previous: g.previous.map((p) => ({
+                    ...p,
+                    weight: fromKg(toKg(p.weight, old), unit),
+                  })),
+                  sets: g.sets.map((s) => ({
+                    ...s,
+                    weight: convert(s.weight, s.kg),
+                    oneRm: convert(s.oneRm, s.maxKg),
+                  })),
+                })),
+          );
           setNotes(draft.notes ?? "");
         }
       }
@@ -492,7 +534,7 @@ export function WorkoutLogger({
     tick();
     const id = setInterval(tick, 1000);
     return () => clearInterval(id);
-  }, [draftKey, editing, startKey, pauseKey]);
+  }, [draftKey, editing, startKey, pauseKey, unit]);
 
   useEffect(() => {
     if (editing || offlineKit || owner !== currentOwner()) return;
@@ -503,7 +545,16 @@ export function WorkoutLogger({
           return;
         }
         if (!finishing.current)
-          remember({ owner, local, sessionId, dayName, performedAt, initialGroups, initialNotes });
+          remember({
+            unit,
+            owner,
+            local,
+            sessionId,
+            dayName,
+            performedAt,
+            initialGroups,
+            initialNotes,
+          });
       })
       .catch(() => {});
   }, [
@@ -516,6 +567,7 @@ export function WorkoutLogger({
     performedAt,
     initialGroups,
     initialNotes,
+    unit,
   ]);
   function flush() {
     if (local || !navigator.onLine || currentOwner() !== owner) return;
@@ -523,13 +575,18 @@ export function WorkoutLogger({
     const generation = revision.current;
     const snapshot = latest.current;
     setSync("saving");
-    saving.current = autosaveWorkout(sessionId, flattenGroups(snapshot.groups), snapshot.notes)
+    saving.current = autosaveWorkout(
+      sessionId,
+      flattenGroups(snapshot.groups, unit),
+      snapshot.notes,
+    )
       .then(() => {
         if (generation !== revision.current || finishing.current) return;
         dirty.current = false;
         try {
           // Keep the last confirmed state for a cold offline restart.
           remember({
+            unit,
             owner,
             local,
             sessionId,
@@ -572,7 +629,10 @@ export function WorkoutLogger({
     revision.current++;
     dirty.current = true;
     try {
-      localStorage.setItem(draftKey, JSON.stringify({ groups, notes, editing, at: Date.now() }));
+      localStorage.setItem(
+        draftKey,
+        JSON.stringify({ groups, notes, editing, unit, at: Date.now() }),
+      );
       setLocalError(false);
     } catch {
       setLocalError(true);
@@ -583,7 +643,7 @@ export function WorkoutLogger({
     return () => clearTimeout(id);
     // Session and edit mode are immutable for this keyed logger.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, groups, notes, draftKey, editing]);
+  }, [ready, groups, notes, draftKey, editing, unit]);
 
   useEffect(() => {
     function onVisibility() {
@@ -903,13 +963,13 @@ export function WorkoutLogger({
     );
   }
 
-  const logged = flattenGroups(groups).filter((s) => s.completed);
+  const logged = flattenGroups(groups, unit).filter((s) => s.completed);
   const completedCount = logged.length;
   const valid = completedCount > 0 && logged.every(validPerformedSet);
   const durationOk =
     !duration || (+duration > 0 && Number.isInteger(+duration) && +duration <= 1440);
-  const volume = volumeOf(logged);
-  const workVolume = volumeOf(logged.filter((s) => s.set_type !== "warmup"));
+  const volume = displayKg(volumeOf(logged), unit, 1);
+  const workVolume = displayKg(volumeOf(logged.filter((s) => s.set_type !== "warmup")), unit, 1);
   const next =
     jumpTo != null && groups[jumpTo]?.sets.some((s) => !s.completed)
       ? jumpTo

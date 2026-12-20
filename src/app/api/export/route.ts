@@ -1,3 +1,4 @@
+import { displayKg } from "@/lib/units";
 import { gymDay } from "@/lib/training";
 import { allPages } from "@/lib/pages";
 import { createClient } from "@/lib/supabase/server";
@@ -16,7 +17,7 @@ export async function GET() {
     supabase
       .from("workout_sets")
       .select(
-        "session_id, position,unilateral,exercise_id,exercise_name, set_number, set_type, reps, weight, one_rep_max, rir, session:workout_sessions!inner(performed_at, day_name,duration_seconds)",
+        "session_id, position,unilateral,exercise_id,exercise_name, set_number, set_type, reps, weight, one_rep_max, rir,input_unit, session:workout_sessions!inner(performed_at, day_name,duration_seconds)",
       )
       .eq("session.user_id", user.id)
       .eq("completed", true)
@@ -35,6 +36,7 @@ export async function GET() {
     set_type: string;
     reps: number | null;
     weight: number | null;
+    input_unit?: "kg" | "lb" | null;
     one_rep_max: number | null;
     rir: number | null;
     session: {
@@ -70,6 +72,9 @@ export async function GET() {
     "oefening_id",
     "positie",
     "eenzijdig",
+    "opslageenheid",
+    "invoereenheid",
+    "ingevoerd_gewicht",
   ];
   const esc = (v: unknown) => {
     const raw = v == null ? "" : String(v);
@@ -96,6 +101,9 @@ export async function GET() {
         r.exercise_id,
         r.position,
         Number(r.unilateral),
+        "kg",
+        r.input_unit ?? "",
+        r.input_unit && r.weight != null ? displayKg(r.weight, r.input_unit, 6) : "",
       ]
         .map(esc)
         .join(","),

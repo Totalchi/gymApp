@@ -18,6 +18,8 @@ export async function updateProfile(formData: FormData) {
   const bio = String(formData.get("bio") ?? "").trim() || null;
   const weightUnit = String(formData.get("weight_unit") ?? "kg") === "lb" ? "lb" : "kg";
 
+  const confirmed = formData.get("confirm_kg") === "yes";
+  if (weightUnit === "lb" && !confirmed) return "unit";
   const username = String(formData.get("username") ?? "")
     .trim()
     .toLowerCase();
@@ -27,6 +29,7 @@ export async function updateProfile(formData: FormData) {
     .update({
       display_name: displayName,
       weight_unit: weightUnit,
+      ...(confirmed ? { legacy_kg_confirmed: true } : {}),
       bio,
       username: username || null,
     })
@@ -34,10 +37,6 @@ export async function updateProfile(formData: FormData) {
     .select("id")
     .single();
   if (error) return error.code === "23505" ? "taken" : "failed";
-  // Cookie zodat de layout het snel kan lezen (zonder DB).
-  const store = await cookies();
-  store.set("unit", weightUnit, { path: "/", maxAge: YEAR });
-
   revalidatePath("/", "layout");
   return "ok";
 }

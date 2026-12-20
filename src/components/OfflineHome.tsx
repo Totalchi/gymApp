@@ -1,4 +1,5 @@
 "use client";
+import { displayKg } from "@/lib/units";
 import { useCallback, useEffect, useState } from "react";
 import {
   ArrowLeft,
@@ -46,6 +47,7 @@ export function OfflineHome() {
   const begin = useCallback((kit: Kit, plan?: Plan, replace = false) => {
     try {
       const data: Opening = {
+        unit: kit.unit,
         owner: kit.owner,
         local: true,
         sessionId: crypto.randomUUID(),
@@ -156,7 +158,7 @@ export function OfflineHome() {
   if (active && kit && active.owner === kit.owner)
     return (
       <LangProvider lang={kit.lang}>
-        <UnitProvider unit={kit.unit}>
+        <UnitProvider unit={active.unit ?? "kg"}>
           <div className="fixed inset-0 z-10 flex flex-col bg-canvas">
             <WorkoutLogger
               key={active.sessionId}
@@ -220,7 +222,10 @@ export function OfflineHome() {
               <p className="text-sm text-muted">
                 {new Date(j.performedAt).toLocaleDateString(en ? "en-GB" : "nl-BE")} ·{" "}
                 {j.sets.length} {j.sets.length === 1 ? "set" : "sets"} ·{" "}
-                {volumeOf(j.sets).toLocaleString(en ? "en-GB" : "nl-BE")} {kit?.unit} ·{" "}
+                {displayKg(volumeOf(j.sets), kit?.unit ?? "kg", 1).toLocaleString(
+                  en ? "en-GB" : "nl-BE",
+                )}{" "}
+                {kit?.unit} ·{" "}
                 {j.seconds < 60 ? j.seconds + " s" : Math.round(j.seconds / 60) + " min"}
               </p>
               <Backup job={j} en={en} />

@@ -1,3 +1,6 @@
+import { nextDay } from "@/lib/targets";
+import { allPages } from "@/lib/pages";
+import { displayKg } from "@/lib/units";
 import { Activity, PersonStanding, GraduationCap, FolderPlus } from "lucide-react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
@@ -22,6 +25,7 @@ import { ConfirmButton } from "@/components/ConfirmButton";
 import { DAY_TYPE_LABELS, type DayType } from "@/lib/types";
 
 interface RoutineRow {
+  rotate_days?: boolean;
   id: string;
   name: string;
   description: string | null;
@@ -142,7 +146,7 @@ export default async function DashboardPage() {
   const [
     { data: routines },
     { data: folders },
-    { data: sessions },
+    sessions,
     { data: profile },
     { data: totalsRows },
     { data: active },
@@ -150,7 +154,7 @@ export default async function DashboardPage() {
     supabase
       .from("routines")
       .select(
-        "id, name, description, created_at, folder_id, assigned_by, routine_days(id, name, day_type, day_order, weekday)",
+        "id, name, description, created_at, folder_id, assigned_by, rotate_days,routine_days(id, name, day_type, day_order, weekday)",
       )
       .eq("user_id", user.id)
       .order("created_at", { ascending: false }),
@@ -160,12 +164,16 @@ export default async function DashboardPage() {
       .eq("user_id", user.id)
       .order("position")
       .order("name"),
-    supabase
-      .from("workout_sessions")
-      .select("id, day_id, day_name, performed_at")
-      .eq("user_id", user.id)
-      .not("completed_at", "is", null)
-      .order("performed_at", { ascending: false }),
+    allPages((from, to) =>
+      supabase
+        .from("workout_sessions")
+        .select("id, day_id, day_name, performed_at")
+        .eq("user_id", user.id)
+        .not("completed_at", "is", null)
+        .order("performed_at", { ascending: false })
+        .order("id")
+        .range(from, to),
+    ),
     supabase.from("profiles").select("role, display_name").eq("id", user.id).maybeSingle(),
     supabase.rpc("user_workout_totals"),
     supabase
@@ -215,18 +223,29 @@ export default async function DashboardPage() {
     { label: t("dash.setsLogged"), value: totalSets.toLocaleString(loc), href: "/progress" },
     {
       label: t("dash.totalVolume"),
-      value: Math.round(totalVolume).toLocaleString(loc) + " " + unit,
+      value: Math.round(displayKg(totalVolume, unit)).toLocaleString(loc) + " " + unit,
       href: "/stats",
     },
     { label: t("dash.streak"), value: streak, href: "/achievements" },
   ];
   const all = (routines as RoutineRow[]) ?? [];
-  const plans = all.flatMap((r) => r.routine_days.map((d) => ({ ...d, routine: r })));
+  const plans = all
+    .filter((r) => !r.rotate_days)
+    .flatMap((r) => r.routine_days.map((d) => ({ ...d, routine: r })));
   const scheduled = plans.filter((d) => d.weekday === todayIdx);
   const doneToday = new Set(sessions?.filter((_, i) => dates[i] === today).map((s) => s.day_id));
   const upcoming = scheduled.filter(
     (d) => d.day_type !== "rest" && d.id !== active?.day_id && !doneToday.has(d.id),
   );
+  for (const routine of all.filter((r) => r.rotate_days)) {
+    const d = nextDay(routine.routine_days, sessions);
+    if (
+      !d ||
+      routine.routine_days.some((day) => day.id === active?.day_id || doneToday.has(day.id))
+    )
+      continue;
+    upcoming.push({ ...d, routine });
+  }
   const plan = upcoming[0];
   const last = sessions?.[0];
   const finishedToday = dates[0] === today;
@@ -239,7 +258,8 @@ export default async function DashboardPage() {
   const label = active
     ? t("wk.inProgress")
     : plan
-      ? plan.routine.name
+      ? (plan.routine.rotate_days ? (lang === "en" ? "Up next · " : "Volgende · ") : "") +
+        plan.routine.name
       : repeat
         ? t("home.last")
         : t("plan.today");

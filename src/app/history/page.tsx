@@ -1,3 +1,4 @@
+import { displayKg } from "@/lib/units";
 import { expandSearchTerms } from "@/lib/exerciseSearch";
 import { allPages } from "@/lib/pages";
 import { ClipboardList } from "lucide-react";
@@ -133,7 +134,7 @@ export default async function HistoryPage({
                 weight: number | null;
                 unilateral: boolean | null;
               }[];
-              const volume = volumeOf(sets);
+              const volume = displayKg(volumeOf(sets), unit);
               const date = new Date(s.performed_at).toLocaleDateString(loc, {
                 weekday: "short",
                 timeZone: gymZone,
@@ -159,9 +160,11 @@ export default async function HistoryPage({
                     <p className="mt-1 text-xs text-faint">
                       {sets.length} {t("hist.sets")} · {Math.round(volume).toLocaleString(loc)}{" "}
                       {unit} {en ? "total" : "totaal"} ·{" "}
-                      {volumeOf(sets.filter((row) => row.set_type !== "warmup")).toLocaleString(
-                        loc,
-                      )}{" "}
+                      {displayKg(
+                        volumeOf(sets.filter((row) => row.set_type !== "warmup")),
+                        unit,
+                        1,
+                      ).toLocaleString(loc)}{" "}
                       {unit} {en ? "working" : "werkvolume"}
                       {s.duration_seconds
                         ? ` · ${Math.round(s.duration_seconds / 60)} ${t("hist.min")}`

@@ -34,14 +34,8 @@ export const viewport: Viewport = {
 // Zet het thema vóór de eerste paint (voorkomt flikkering).
 const themeScript = `(function(){try{var t=localStorage.getItem('theme');if(t==='light')document.documentElement.classList.add('light');}catch(e){}})();`;
 
-export default async function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  // Snel: lees voorkeuren uit cookies (geen DB-/auth-round-trip per pagina).
-  // De BottomNav verbergt zichzelf op publieke routes, dus we hoeven hier
-  // geen auth-call te doen (scheelt een netwerk-round-trip per navigatie).
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // Resolve the unit per signed-in account. Shared devices can switch users.
   const [lang, unit] = await Promise.all([getLang(), getUnit()]);
 
   return (

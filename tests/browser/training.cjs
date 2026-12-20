@@ -148,6 +148,149 @@ const assert = require("node:assert/strict");
     assert.equal(csv.length, 2502);
     assert.ok(csv.at(-1).startsWith("2026-07-15,Leg day,Barbell Bench Press,2501,normal,8,150,"));
     console.log("Search, profile, duplicate name, 2501 CSV rows and Brussels dates passed");
+    await shot("/routines/r1", "builder");
+    await assertWidth();
+    await tap("Borst & triceps · Omlaag", page);
+    await page.getByText(/Verplaatsen niet bevestigd/).waitFor();
+    assert.match(await page.locator("main section").first().innerText(), /Borst & triceps/);
+    await tap("Borst & triceps · Omlaag", page);
+    await page.getByText("Opgeslagen op plaats 2").first().waitFor();
+    await page.reload({ waitUntil: "networkidle" });
+    assert.match(await page.locator("main section").first().innerText(), /Rug & biceps/);
+    const top = page.locator("main section").first();
+    await tap("Barbell Bench Press · Omlaag", top);
+    await top.getByText("Opgeslagen op plaats 2").first().waitFor();
+    await page.reload({ waitUntil: "networkidle" });
+    assert.match(
+      await top.locator('form:has(input[name="weight"])').first().innerText(),
+      /Incline Dumbbell Press/,
+    );
+    await tap("Volg vaste volgorde", page);
+    await page.getByRole("button", { name: "Gebruik weekdagen" }).waitFor();
+    await tap("Gebruik weekdagen", page);
+    await page.getByRole("button", { name: "Volg vaste volgorde" }).waitFor();
+    console.log("Builder move, rollback, rotation toggle and reload passed");
+    await shot("/goals", "targets");
+    await assertWidth();
+    const targetForm = page.locator('form:has(select[name="kind"])');
+    await targetForm.locator("select[name=kind]").selectOption("load_reps");
+    await targetForm.locator("select[name=exercise_id]").selectOption("ex0");
+    await targetForm.locator("input[name=target]").fill("85");
+    const goalSaved = page.waitForResponse(
+      (res) => res.url() === url + "/goals" && res.request().method() === "POST",
+    );
+    await targetForm.locator("button[type=submit]").click();
+    assert.equal((await goalSaved).ok(), true);
+    await page.getByText("Doel opgeslagen.").waitFor();
+    assert.equal(await targetForm.locator("select[name=kind]").inputValue(), "weekly");
+    assert.equal(await targetForm.locator("input[name=target]").inputValue(), "3");
+    assert.equal(await targetForm.locator("input[name=target_reps]").count(), 0);
+    await page.getByText("Barbell Bench Press · ≥ 8 reps").waitFor();
+    await page.getByText("80 kg / 85 kg").waitFor();
+    console.log("Actual working-set targets passed");
+    await shot("/settings", "switch");
+    await page
+      .locator("label")
+      .filter({ has: page.locator('input[value="lb"]') })
+      .click();
+    page.once("dialog", (dialog) => dialog.accept());
+    await tap("Opslaan", page);
+    await page.getByText("Profiel opgeslagen.").waitFor();
+    await ctx.clearCookies();
+    await ctx.addCookies([
+      {
+        name: "sb-127-auth-token",
+        value: "base64-" + Buffer.from(JSON.stringify(session)).toString("base64url"),
+        url,
+      },
+    ]);
+    await page.evaluate(() => localStorage.clear());
+    await fetch("http://127.0.0.1:55321/reset-test");
+    await shot("/workout/live", "lb");
+    await field("weight-0-0", "176.37");
+    await page.locator("#reps-0-0").fill("11");
+    await tap("Set afvinken 1");
+    await page.locator("#weight-0-1").fill("175");
+    await tap("Set afvinken 2");
+    await tap("Afronden", page);
+    await tap("Opslaan", page.locator("dialog[open]"));
+    await page.waitForURL(/workout\/live\/done/);
+    await page
+      .getByText(/176,(37|4) lb/)
+      .first()
+      .waitFor();
+    await assertWidth();
+    const uploaded = (await (await fetch("http://127.0.0.1:55321/synced")).json()).find(
+      (s) => s.p_session === "live",
+    );
+    assert.equal(uploaded.p_sets[0].weight, 80);
+    assert.equal(uploaded.p_sets[1].input_unit, "lb");
+    assert.ok(Math.abs(uploaded.p_sets[1].weight - 79.37866475) < 1e-8);
+    await page.getByText("Maak een schema van deze training").click();
+    await page.locator('input[name="sets0"]').fill("4");
+    await tap("Schema aanmaken", page);
+    await page.waitForURL(/routines\//);
+    const plan = await (await fetch("http://127.0.0.1:55321/planned")).json();
+    assert.deepEqual(plan.p_items, [{ id: "ex0", sets: 4, reps: 11, position: 0 }]);
+    await shot("/body", "metrics");
+    await page.getByText("Evolutie van je metingen").waitFor();
+    await assertWidth();
+    console.log("Unit switch, original kg preserved, lb upload, routine copy and trends passed");
+    const unavailable = await ctx.request.get(
+      url + "/api/progress-photo/10000000-0000-0000-0000-000000000001",
+    );
+    assert.equal(unavailable.status(), 404);
+    assert.ok(unavailable.headers()["cache-control"].includes("no-store"));
+    const photoPicker = page.locator('input[type="file"]');
+    const uploadPhoto = page.getByRole("button", { name: "Foto toevoegen" });
+    await photoPicker.setInputFiles({
+      name: "broken.jpg",
+      mimeType: "image/jpeg",
+      buffer: Buffer.from("invalid"),
+    });
+    await page.getByText(/Kan dit bestand niet openen/).waitFor();
+    assert.equal(await uploadPhoto.isDisabled(), true);
+    const png = await page.evaluate(
+      () => document.createElement("canvas").toDataURL().split(",")[1],
+    );
+    await photoPicker.setInputFiles({
+      name: "private.png",
+      mimeType: "image/png",
+      buffer: Buffer.concat([
+        Buffer.from(png, "base64"),
+        Buffer.alloc(5 * 1024 * 1024),
+        Buffer.from("test-private-marker"),
+      ]),
+    });
+    await page.getByText("Kopie klaar om te uploaden.").waitFor();
+    await uploadPhoto.click();
+    await page.getByText("Foto opgeslagen.").waitFor();
+    await page.locator('img[src*="/api/progress-photo/"]').first().waitFor({ state: "attached" });
+    const { lastPhoto, progressPhotos } = await (
+      await fetch("http://127.0.0.1:55321/photo-check")
+    ).json();
+    assert.ok(lastPhoto.bytes > 0 && lastPhoto.bytes < 4000000);
+    assert.ok(lastPhoto.jpeg && !lastPhoto.original);
+    assert.equal(progressPhotos[0].shared_with_coach, false);
+    assert.equal(progressPhotos[0].url, "/api/progress-photo/" + progressPhotos[0].id);
+    console.log("Invalid file, local photo conversion and private upload passed");
+    await photoPicker.setInputFiles({
+      name: "second.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(png, "base64"),
+    });
+    await page.getByText("Kopie klaar om te uploaden.").waitFor();
+    await uploadPhoto.click();
+    await page.getByText("Vergelijk twee foto’s").click();
+    await page.locator("details[open] img").first().scrollIntoViewIfNeeded();
+    await page.waitForFunction(
+      () =>
+        document.querySelectorAll("details[open] img").length === 2 &&
+        Array.from(document.querySelectorAll("details[open] img")).every(
+          (x) => x.naturalWidth === 300,
+        ),
+    );
+    console.log("Both private images loaded correctly in compare mode");
     assert.deepEqual(issues, []);
   } finally {
     await browser.close();

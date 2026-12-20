@@ -83,16 +83,19 @@ export default async function CoachClientPage({
 
         <div className="mb-6 mt-2 flex items-center gap-3">
           <span className="flex h-12 w-12 items-center justify-center rounded-full bg-primary text-lg font-bold text-primary-fg">
-            {nameOf(profile ?? undefined).replace("@", "").charAt(0).toUpperCase()}
+            {nameOf(profile ?? undefined)
+              .replace("@", "")
+              .charAt(0)
+              .toUpperCase()}
           </span>
-          <h1 className="flex-1 truncate text-2xl font-bold">
-            {nameOf(profile ?? undefined)}
-          </h1>
-          <Link
-            href={`/messages/${clientId}`}
-            className="shrink-0 btn-primary px-4 py-2 text-sm"
-          >
-            <MessageCircle aria-hidden="true" size={18} className="inline-block align-text-bottom"/> {t("coach.message")}
+          <h1 className="flex-1 truncate text-2xl font-bold">{nameOf(profile ?? undefined)}</h1>
+          <Link href={`/messages/${clientId}`} className="shrink-0 btn-primary px-4 py-2 text-sm">
+            <MessageCircle
+              aria-hidden="true"
+              size={18}
+              className="inline-block align-text-bottom"
+            />{" "}
+            {t("coach.message")}
           </Link>
         </div>
 
@@ -104,19 +107,14 @@ export default async function CoachClientPage({
           ) : (
             <form action={assignRoutine} className="flex gap-2">
               <input type="hidden" name="client_id" value={clientId} />
-              <select
-                name="routine_id"
-                className="flex-1 input px-3"
-              >
+              <select name="routine_id" className="flex-1 input px-3">
                 {myRoutines.map((r) => (
                   <option key={r.id} value={r.id}>
                     {r.name}
                   </option>
                 ))}
               </select>
-              <button className="btn-primary px-4 text-sm">
-                {t("coach.assignBtn")}
-              </button>
+              <button className="btn-primary px-4 text-sm">{t("coach.assignBtn")}</button>
             </form>
           )}
           <p className="mt-2 text-xs text-faint">{t("coach.assignHint")}</p>
@@ -135,7 +133,13 @@ export default async function CoachClientPage({
                   href={`/routines/${r.id}`}
                   className="flex items-center gap-3 rounded-xl border border-line bg-surface px-4 py-3 transition hover:border-primary/40"
                 >
-                  <span className="text-lg"><ClipboardList aria-hidden="true" size={18} className="inline-block align-text-bottom"/></span>
+                  <span className="text-lg">
+                    <ClipboardList
+                      aria-hidden="true"
+                      size={18}
+                      className="inline-block align-text-bottom"
+                    />
+                  </span>
                   <span className="flex-1 font-medium">{r.name}</span>
                   <span className="text-sm text-primary">{t("coach.editRoutine")}</span>
                   <span className="text-faint">›</span>
@@ -154,12 +158,25 @@ export default async function CoachClientPage({
             </h2>
             <div className="grid grid-cols-3 gap-2">
               {photos.map((p) => (
-                <div key={p.id} className="overflow-hidden rounded-xl border border-line bg-surface">
+                <div
+                  key={p.id}
+                  className="overflow-hidden rounded-xl border border-line bg-surface"
+                >
                   <div className="relative aspect-square bg-canvas">
-                    <Image src={p.url} alt="" fill sizes="33vw" className="object-cover" />
+                    <Image
+                      unoptimized
+                      src={"/api/progress-photo/" + p.id}
+                      alt=""
+                      fill
+                      sizes="33vw"
+                      className="object-cover"
+                    />
                   </div>
                   <p className="px-2 py-1 text-[11px] text-faint">
-                    {new Date(p.taken_on).toLocaleDateString(loc, { day: "numeric", month: "short" })}
+                    {new Date(p.taken_on).toLocaleDateString(loc, {
+                      day: "numeric",
+                      month: "short",
+                    })}
                   </p>
                 </div>
               ))}
@@ -176,8 +193,15 @@ export default async function CoachClientPage({
         ) : (
           <div className="space-y-2">
             {sessions.map((s) => {
-              const sets = (s.workout_sets ?? []).filter(set=>set.completed) as { weight: number | null; reps: number | null; unilateral: boolean | null }[];
-              const vol = sets.reduce((n, x) => n + (x.weight ?? 0) * (x.reps ?? 0) * (x.unilateral ? 2 : 1), 0);
+              const sets = (s.workout_sets ?? []).filter((set) => set.completed) as {
+                weight: number | null;
+                reps: number | null;
+                unilateral: boolean | null;
+              }[];
+              const vol = sets.reduce(
+                (n, x) => n + (x.weight ?? 0) * (x.reps ?? 0) * (x.unilateral ? 2 : 1),
+                0,
+              );
               return (
                 <Link
                   key={s.id}

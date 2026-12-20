@@ -1,3 +1,6 @@
+import { UnitProvider } from "@/components/UnitProvider";
+import { getUnit } from "@/lib/serverLang";
+import { fromKg } from "@/lib/units";
 import { allPages } from "@/lib/pages";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -9,6 +12,7 @@ import type { WorkoutSet } from "@/lib/types";
 
 export default async function WorkoutPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  const unit = await getUnit();
   const supabase = await createClient();
   const {
     data: { user },
@@ -92,7 +96,7 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
       if (r.session.id !== latestSessionByEx[r.exercise_id]) continue;
       if (r.set_type !== "warmup")
         (previousByExercise[r.exercise_id] ??= []).push({
-          weight: r.weight,
+          weight: fromKg(r.weight, unit),
           reps: r.reps,
         });
     }
@@ -170,8 +174,11 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
     }
     groups[gi].sets.push({
       reps: s.reps,
-      weight: s.weight,
-      oneRm: s.one_rep_max,
+      kg: s.weight,
+      maxKg: s.one_rep_max,
+      source: s.input_unit,
+      weight: fromKg(s.weight, unit),
+      oneRm: fromKg(s.one_rep_max, unit),
       rir: s.rir,
       setType: s.set_type,
       completed: s.completed,
@@ -180,19 +187,21 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
 
   return (
     <div className="fixed inset-0 z-10 flex flex-col bg-canvas">
-      <WorkoutLogger
-        // Revalidation may switch to editing before the redirect to the summary.
-        // Never save the pre-completion form as a new edit draft.
-        key={session.id + (session.completed_at ? "-edit" : "-active")}
-        owner={user!.id}
-        sessionId={session.id}
-        editing={Boolean(session.completed_at)}
-        initialDuration={session.duration_seconds ?? 0}
-        performedAt={session.performed_at}
-        dayName={session.day_name ?? "Workout"}
-        initialGroups={groups}
-        initialNotes={session.notes ?? ""}
-      />
+      <UnitProvider unit={unit} key={unit}>
+        <WorkoutLogger
+          // Revalidation may switch to editing before the redirect to the summary.
+          // Never save the pre-completion form as a new edit draft.
+          key={session.id + (session.completed_at ? "-edit" : "-active")}
+          owner={user!.id}
+          sessionId={session.id}
+          editing={Boolean(session.completed_at)}
+          initialDuration={session.duration_seconds ?? 0}
+          performedAt={session.performed_at}
+          dayName={session.day_name ?? "Workout"}
+          initialGroups={groups}
+          initialNotes={session.notes ?? ""}
+        />
+      </UnitProvider>
     </div>
   );
 }

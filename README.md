@@ -2,7 +2,7 @@
 
 Bouw eenvoudig wekelijkse trainingsschema's met **push / pull / legs / full-body**
 dagen, kies oefeningen uit een bibliotheek van ~870 oefeningen **met afbeeldingen**,
-vul **sets, reps en kg** in en geef eventueel je **RIR (Reps In Reserve)** aan. Je login onthoudt al je schema's.
+vul **sets, reps en gewicht** in en geef eventueel je **RIR (Reps In Reserve)** aan. Je login onthoudt al je schema's.
 
 Gebouwd met **Next.js (App Router) + Supabase + Tailwind CSS**, klaar om live te
 gaan op **Vercel**.
@@ -14,7 +14,7 @@ gaan op **Vercel**.
 - 🔀 **Drag & drop** — sleep dagen en oefeningen in de gewenste volgorde (werkt ook op touch)
 - 💪 **Oefeningen-bibliotheek** met foto's, spiergroepen, materiaal en uitleg
 - ➕ **Eigen oefeningen** maken met foto-upload (Supabase Storage)
-- 🔢 **Sets, reps & kg** per oefening
+- 🔢 **Sets, reps & gewicht** per oefening
 - 🧮 **Automatische RIR-berekening** op basis van geschat 1RM + de RPE/RIR-tabel
 - ⏱️ **Workouts loggen** — start een training vanaf een dag en log je echte sets
 - 📈 **Voortgang** — geschat 1RM per oefening over tijd in grafieken + workout-geschiedenis
@@ -126,7 +126,7 @@ supabase/
 
 De pagina Vandaag toont eerst de meest recente open sessie. De trainingsweek begint op maandag en gebruikt de tijdzone Europe/Brussels. Je kunt vanuit de kalender naar een afgeronde sessie of naar het geplande schema. Op mobiel staan voortgang en historie in de onderste balk. De feed en coaching staan onder Meer.
 
-De klok begint zodra de sessie wordt gemaakt. Bij het afronden kun je de duur corrigeren. Alleen aangevinkte sets met minstens één herhaling worden definitief bewaard. Een leeg gewicht kan voor lichaamsgewicht. Volume telt ook opwarmsets en telt bij eenzijdige oefeningen beide kanten. Schattingen van 1RM gebruiken alleen werksets met gewicht. De eenheid volgt de ingestelde voorkeur. Bestaande waarden worden bij wisselen van eenheid niet omgerekend.
+De klok begint zodra de sessie wordt gemaakt. Bij het afronden kun je de duur corrigeren. Alleen aangevinkte sets met minstens één herhaling worden definitief bewaard. Een leeg gewicht kan voor lichaamsgewicht. Volume telt ook opwarmsets en telt bij eenzijdige oefeningen beide kanten. Schattingen van 1RM gebruiken alleen werksets met gewicht. De eenheid volgt de ingestelde voorkeur. Gewichten zijn opgeslagen in kg. Bij een wissel naar lb verandert de weergave en blijft de opgeslagen waarde intact.
 
 ### Een set invoeren
 
@@ -166,11 +166,19 @@ Kracht toont het beste geschatte 1RM per dag. Alle drie de weergaven gebruiken e
 3. Probeer op een testaccount op te slaan met een onderbroken verbinding. Herstel de verbinding, probeer opnieuw en controleer dat alleen de aangevinkte sets in het overzicht staan.
 4. Bewerk een afgewerkte training via Historie. Controleer dat de oorspronkelijke duur behouden blijft en dat een tweede account met toegang tot de feed eigen statistieken houdt.
 
+### Eenheden, schema’s en privéfoto’s
+
+Pas na 0029 de migraties in [supabase/migrations](supabase/migrations) op volgorde toe vóór publicatie.
+
+- 0030 bewaart de invoereenheid van nieuwe gewichten. Bij de eerste wissel naar lb vraagt de app te bevestigen dat oude gegevens zonder eenheid in kg zijn ingevoerd. Annuleer bij gemengde of onbekende eenheden. Er is geen automatische correctie van verkeerd ingevoerde oude getallen. CSV en de gedeelde overzichten voor coaches gebruiken kg.
+- 0031 ondersteunt doelen, schema’s uit afgeronde trainingen en de keuze tussen weekplanning en rotatie. De volgorde van dagen en oefeningen wordt per lijst in één transactie opgeslagen.
+- 0032 gebruikt een nieuwe privébucket. De migratie stopt bij oude bestanden of openbare fotoverwijzingen. Migreer die eerst via de Storage API en controleer de verwijzingen. Voor een nieuwe foto maakt de browser een jpg-kopie van maximaal 2048 pixels aan de langste zijde. Alleen die kopie wordt verstuurd. De browser moet het gekozen beeldformaat kunnen openen. Nieuwe foto’s worden via een aangemelde aanvraag opgehaald. Een coach heeft een actieve relatie en toestemming per foto nodig.
+
 ### Offline trainen
 
 Pas na 0028 ook [0029_offline_training.sql](supabase/migrations/0029_offline_training.sql) toe vóór het publiceren van deze versie. De nieuwe functie gebruikt de bestaande opslagfunctie en bewaart de ontvangstbevestiging in dezelfde transactie. Een herhaalde verzending met dezelfde bevestiging maakt geen nieuwe sessie aan. Bij een afwijkende bevestiging blijft de lokale kopie beschikbaar.
 
-Open **Vandaag** met internet op het toestel waarop je gaat trainen. Wacht tot **Klaar voor offline trainen** verschijnt. Hier kun je ook handmatig vernieuwen. Gebruik op iOS de geïnstalleerde webapp als je daarin wilt trainen. Een apart browservenster kan andere opslag gebruiken.
+Vernieuw na een wijziging van de gewichtseenheid ook de offline gegevens op elk toestel. De wachtrij bewaart de gewichten in kg. Open **Vandaag** met internet op het toestel waarop je gaat trainen. Wacht tot **Klaar voor offline trainen** verschijnt. Hier kun je ook handmatig vernieuwen. Gebruik op iOS de geïnstalleerde webapp als je daarin wilt trainen. Een apart browservenster kan andere opslag gebruiken.
 
 - Je kunt een vrije training of een opgeslagen trainingsdag starten. Oefeningsnamen, tekstinstructies, favorieten, schema's en de laatste werksets uit maximaal 30 recente trainingen staan lokaal. Foto's en het wijzigen van schema's vereisen internet.
 - De app bewaart lopende sets en timers op je toestel. Afgeronde trainingen gaan naar IndexedDB. De app probeert de verzending opnieuw bij het openen, bij het hervatten, wanneer de verbinding terugkomt en elke 30 seconden zolang de app zichtbaar is. Waar beschikbaar gebruikt de browser ook Background Sync.

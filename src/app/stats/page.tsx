@@ -1,3 +1,4 @@
+import { displayKg } from "@/lib/units";
 import { gymDay, volumeOf } from "@/lib/training";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
@@ -98,7 +99,7 @@ export default async function StatsPage({
   }
   const volumePoints: ChartPoint[] = weeks.map((w) => ({
     label: w.label,
-    value: Math.round(w.volume),
+    value: Math.round(displayKg(w.volume, unit)),
   }));
   const maxWeekCount = Math.max(1, ...weeks.map((w) => w.count));
   const hasWeekData = weeks.some((w) => w.count > 0);
@@ -188,7 +189,7 @@ export default async function StatsPage({
                 {col.map((cell) => (
                   <div
                     key={cell.date}
-                    title={`${cell.date}: ${Math.round(cell.volume).toLocaleString(loc)} ${unit}`}
+                    title={`${cell.date}: ${Math.round(displayKg(cell.volume, unit)).toLocaleString(loc)} ${unit}`}
                     className={`aspect-square w-full rounded-sm ${cellColor(cell.volume)}`}
                   />
                 ))}
@@ -277,7 +278,7 @@ export default async function StatsPage({
                     />
                   </div>
                   <span className="w-24 shrink-0 text-right text-xs tabular-nums text-faint">
-                    {Math.round(vol).toLocaleString(loc)} {unit}
+                    {Math.round(displayKg(vol, unit)).toLocaleString(loc)} {unit}
                   </span>
                 </div>
               ))}

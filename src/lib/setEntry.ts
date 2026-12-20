@@ -1,5 +1,8 @@
 import type { SetType } from "./types";
 export interface SetRow {
+  kg?: number | null;
+  maxKg?: number | null;
+  source?: "kg" | "lb" | null;
   reps: string;
   weight: string;
   oneRm: string;
@@ -36,7 +39,7 @@ export function repOptions(target: string | null) {
 }
 export function seedUntouched(
   rows: SetRow[],
-  prev: { weight: number | null; reps: number | null } | undefined,
+  prev: { kg?: number | null; weight: number | null; reps: number | null } | undefined,
 ) {
   const first = rows[0];
   if (
@@ -50,7 +53,14 @@ export function seedUntouched(
     first.rir
   )
     return rows;
-  return [{ ...first, reps: String(prev.reps), weight: String(prev.weight ?? "") }];
+  return [
+    {
+      ...first,
+      ...(prev.kg != null ? { kg: prev.kg } : {}),
+      reps: String(prev.reps),
+      weight: String(prev.weight ?? ""),
+    },
+  ];
 }
 
 export const setPresets = [

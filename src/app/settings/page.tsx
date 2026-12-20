@@ -12,11 +12,11 @@ export default async function SettingsPage() {
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("display_name, weight_unit, username, bio")
+    .select("display_name, weight_unit, username, bio, legacy_kg_confirmed")
     .eq("id", user?.id ?? "")
     .maybeSingle();
 
-  const unit = profile?.weight_unit === "lb" ? "lb" : "kg";
+  const unit = profile?.weight_unit === "lb" && profile?.legacy_kg_confirmed ? "lb" : "kg";
 
   return (
     <>
@@ -24,7 +24,7 @@ export default async function SettingsPage() {
       <main className="mx-auto max-w-lg px-4 py-8">
         <h1 className="mb-6 text-3xl font-bold">{t("set.title")}</h1>
 
-        <SaveProfile unit={unit}>
+        <SaveProfile confirmed={!!profile?.legacy_kg_confirmed}>
           <label className="block">
             <span className="mb-1.5 block text-sm font-medium text-muted">{t("set.name")}</span>
             <input

@@ -1,3 +1,4 @@
+import { fromKg } from "./units";
 import { parseCookieHeader, stringFromBase64URL } from "@supabase/ssr";
 import type { Job, Kit, Opening } from "./offlineTraining";
 
@@ -62,7 +63,11 @@ export async function kitForDevice(): Promise<Kit | undefined> {
     const last: Kit["previous"] = Object.create(null);
     for (const s of job.sets) {
       if (s.set_type !== "warmup")
-        (last[s.exercise_id] ??= []).push({ weight: s.weight, reps: s.reps });
+        (last[s.exercise_id] ??= []).push({
+          kg: s.weight,
+          weight: fromKg(s.weight, kit.unit),
+          reps: s.reps,
+        });
     }
     kit.previous = { ...kit.previous, ...last };
   }

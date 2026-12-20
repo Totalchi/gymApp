@@ -3,7 +3,13 @@ import { useState } from "react";
 import { updateProfile } from "@/app/settings/actions";
 import { useLang } from "./LangProvider";
 
-export function SaveProfile({ children, unit }: { children: React.ReactNode; unit: string }) {
+export function SaveProfile({
+  children,
+  confirmed,
+}: {
+  children: React.ReactNode;
+  confirmed: boolean;
+}) {
   const en = useLang() === "en";
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
@@ -15,18 +21,27 @@ export function SaveProfile({ children, unit }: { children: React.ReactNode; uni
         e.preventDefault();
         if (busy) return;
         const data = new FormData(e.currentTarget);
-        if (
-          data.get("weight_unit") !== unit &&
-          !confirm(
-            en
-              ? "Changing the unit only changes labels. Past values will stay the same. Continue?"
-              : "Je wijzigt alleen de eenheid op het scherm. Eerdere gewichten worden niet omgerekend. Doorgaan?",
-          )
-        )
-          return;
+        if (data.get("weight_unit") === "lb") {
+          if (
+            !confirmed &&
+            !confirm(
+              en
+                ? "Were your earlier exercises and routines without a unit all in kg? Confirm only if yes, or if you have no earlier weights. Otherwise cancel to keep your history unchanged."
+                : "Stonden alle vroegere oefeningen en schema’s zonder eenheid in kg? Bevestig alleen als dit klopt of als je nog geen gewichten had. Annuleer bij gemengde eenheden.",
+            )
+          ) {
+            setMsg("unit");
+            return;
+          }
+          data.set("confirm_kg", "yes");
+        }
         setBusy(true);
         try {
-          setMsg(await updateProfile(data));
+          const result = await updateProfile(data);
+          setMsg(result);
+          if (result === "ok") {
+            void import("@/lib/device").then((m) => m.prepare(true)).catch(() => setMsg("offline"));
+          }
         } catch {
           setMsg("failed");
         } finally {
@@ -43,6 +58,12 @@ export function SaveProfile({ children, unit }: { children: React.ReactNode; uni
             (
               {
                 ok: en ? "Profile saved." : "Profiel opgeslagen.",
+                unit: en
+                  ? "Unit change cancelled. Nothing saved."
+                  : "Wijziging geannuleerd. Er is niets opgeslagen.",
+                offline: en
+                  ? "Profile saved. Refresh your offline data when connected."
+                  : "Profiel opgeslagen. Vernieuw je offline gegevens zodra je verbinding hebt.",
                 taken: en
                   ? "Username already in use. Choose another. Nothing was saved."
                   : "Deze gebruikersnaam is al bezet. Kies een andere. Er is niets opgeslagen.",

@@ -35,7 +35,7 @@ export async function repeatWorkout(formData: FormData) {
   const { data: srcSets } = await supabase
     .from("workout_sets")
     .select(
-      "exercise_id, exercise_name, set_number, reps, weight, one_rep_max, rir, set_type, unilateral, position",
+      "exercise_id, exercise_name, set_number, reps, weight,input_unit, one_rep_max, rir, set_type, unilateral, position",
     )
     .eq("session_id", sourceId)
     .eq("completed", true)
@@ -64,6 +64,7 @@ export async function repeatWorkout(formData: FormData) {
     weight: s.weight,
     one_rep_max: s.one_rep_max,
     rir: null,
+    input_unit: null,
     set_type: s.set_type ?? "normal",
     completed: false,
     unilateral: (s as { unilateral?: boolean }).unilateral ?? false,
@@ -251,6 +252,7 @@ interface SetInput {
   weight: number | null;
   one_rep_max: number | null;
   rir?: number | null;
+  input_unit?: "kg" | "lb" | null;
   set_type?: string;
   completed?: boolean;
   unilateral?: boolean;
@@ -277,6 +279,7 @@ async function persist(
     weight: s.weight,
     one_rep_max: s.one_rep_max,
     rir: s.rir ?? null,
+    input_unit: s.input_unit ?? null,
     set_type: s.set_type ?? "normal",
     completed: s.completed ?? false,
     unilateral: s.unilateral ?? false,

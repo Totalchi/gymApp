@@ -7,17 +7,9 @@ import { createClient } from "@/lib/supabase/server";
 import { Header } from "@/components/Header";
 import { Confetti } from "@/components/Confetti";
 import { getT, getUnit } from "@/lib/serverLang";
-import { estimateOneRepMax } from "@/lib/rir";
-
-interface SetRow {
-  exercise_id: string;
-  exercise_name: string | null;
-  weight: number | null;
-  reps: number | null;
-  rir: number | null;
-  set_type: string;
-  session: { performed_at: string } | null;
-}
+import { displayKg } from "@/lib/units";
+import { personalBests } from "@/lib/records";
+import { SessionPlan } from "@/components/SessionPlan";
 
 export default async function WorkoutDonePage({
   params,
@@ -43,71 +35,67 @@ export default async function WorkoutDonePage({
     .single();
   if (!session) notFound();
 
-  const { data: thisSets } = await supabase
-    .from("workout_sets")
-    .select("exercise_id, exercise_name, weight, reps, rir, set_type, unilateral")
-    .eq("session_id", id)
-    .eq("completed", true)
-    .order("position")
-    .order("set_number");
-  const sets = (thisSets ?? []).filter((s) => s.weight && s.reps && s.set_type !== "warmup");
-
-  // Totalen (per-zijde telt ×2).
-  const volume = volumeOf(thisSets ?? []);
-  const setCount = thisSets?.length ?? 0;
-  const minutes = session.duration_seconds ? Math.round(session.duration_seconds / 60) : null;
-
-  // Beste prestatie deze sessie per oefening.
-  const bestThis: Record<string, { name: string; e1rm: number; weight: number }> = {};
+  const thisSets = await allPages((from, to) =>
+    supabase
+      .from("workout_sets")
+      .select(
+        "exercise_id, exercise_name, weight, reps, rir, set_type, unilateral, position, input_unit",
+      )
+      .eq("session_id", id)
+      .eq("completed", true)
+      .order("position")
+      .order("set_number")
+      .order("id")
+      .range(from, to),
+  );
+  const sets = thisSets.filter((s) => s.reps && s.set_type !== "warmup");
+  const exerciseIds = Array.from(new Set(sets.map((s) => s.exercise_id)));
+  const choices = new Map<
+    string,
+    { name: string; id: string; position: number; sets: number; reps: number }
+  >();
   for (const s of sets) {
-    const e1 = estimateOneRepMax(s.weight!, s.reps!, s.rir ?? 0);
-    const cur = bestThis[s.exercise_id];
-    if (!cur || e1 > cur.e1rm) {
-      bestThis[s.exercise_id] = {
-        name: s.exercise_name ?? "Oefening",
-        e1rm: e1,
-        weight: Math.max(cur?.weight ?? 0, s.weight!),
-      };
-    } else {
-      cur.weight = Math.max(cur.weight, s.weight!);
-    }
+    const key = JSON.stringify([s.exercise_id, s.position]);
+    const old = choices.get(key);
+    if (old) old.sets++;
+    else
+      choices.set(key, {
+        name: s.exercise_name ?? s.exercise_id,
+        id: s.exercise_id,
+        position: s.position,
+        sets: 1,
+        reps: s.reps!,
+      });
   }
-
-  // Eerdere records ophalen (alle sessies vóór deze).
-  const exerciseIds = Object.keys(bestThis);
-  const prevBest: Record<string, number> = {};
-  if (exerciseIds.length) {
-    const prev = await allPages((from, to) =>
-      supabase
-        .from("workout_sets")
-        .select(
-          "exercise_id, weight, reps, rir, set_type, session:workout_sessions!inner(performed_at)",
-        )
-        .in("exercise_id", exerciseIds)
-        .neq("session_id", id)
-        .eq("session.user_id", user?.id ?? "")
-        .eq("completed", true)
-        .not("session.completed_at", "is", null)
-        .order("id")
-        .range(from, to),
-    );
-    for (const r of (prev ?? []) as unknown as SetRow[]) {
-      if (!r.weight || !r.reps || r.set_type === "warmup" || !r.session) continue;
-      if (r.session.performed_at >= session.performed_at) continue;
-      const e1 = estimateOneRepMax(r.weight, r.reps, r.rir ?? 0);
-      prevBest[r.exercise_id] = Math.max(prevBest[r.exercise_id] ?? 0, e1);
-    }
-  }
-
-  const prs = exerciseIds
-    .filter((eid) => bestThis[eid].e1rm > (prevBest[eid] ?? 0) + 0.01)
-    .map((eid) => ({
-      id: eid,
-      name: bestThis[eid].name,
-      e1rm: bestThis[eid].e1rm,
-      isFirst: !(eid in prevBest),
-    }));
-
+  const history = exerciseIds.length
+    ? await allPages((from, to) =>
+        supabase
+          .from("workout_sets")
+          .select(
+            "exercise_id,session_id,weight,reps,rir,set_type,unilateral,session:workout_sessions!inner(performed_at)",
+          )
+          .in("exercise_id", exerciseIds)
+          .neq("session_id", id)
+          .eq("session.user_id", user?.id ?? "")
+          .eq("completed", true)
+          .not("session.completed_at", "is", null)
+          .lt("session.performed_at", session.performed_at)
+          .order("id")
+          .range(from, to),
+      )
+    : [];
+  const { first, records: prs } = personalBests(thisSets, history);
+  const setCount = thisSets.length;
+  const minutes = session.duration_seconds ? Math.round(session.duration_seconds / 60) : null;
+  const en = lang === "en",
+    loc = en ? "en-GB" : "nl-BE";
+  const amount = (kg: number, precision = 1) =>
+    displayKg(kg, unit, precision).toLocaleString(loc, { maximumFractionDigits: precision }) +
+    " " +
+    unit;
+  const labels = en
+    ? { weight: "Heaviest set", volume: "Working volume", e1rm: "Estimated 1RM", reps: "Reps" }
+    : { weight: "Zwaarste set", volume: "Werkvolume", e1rm: "Geschatte 1RM", reps: "Herhalingen" };
   // Dag-streak (aaneengesloten trainingsdagen, eindigend vandaag/gisteren).
   const dates = await allPages((from, to) =>
     supabase
@@ -149,7 +137,7 @@ export default async function WorkoutDonePage({
             { label: t("done.sets"), value: setCount },
             {
               label: lang === "en" ? "Total volume" : "Totaalvolume",
-              value: `${Math.round(volume).toLocaleString()} ${unit}`,
+              value: amount(volumeOf(thisSets)),
             },
           ].map((s) => (
             <div key={s.label} className="card p-2 sm:p-4">
@@ -160,30 +148,44 @@ export default async function WorkoutDonePage({
         </div>
 
         <p className="mt-3 text-sm text-muted">
-          {lang === "en" ? "Working volume" : "Werkvolume"} ·{" "}
-          {volumeOf((thisSets ?? []).filter((s) => s.set_type !== "warmup")).toLocaleString(
-            lang === "en" ? "en-GB" : "nl-BE",
-          )}{" "}
-          {unit}
+          {lang === "en" ? "Working volume" : "Werkvolume"} · {amount(volumeOf(sets))}
         </p>
+        {!!first.length && (
+          <p className="mt-2 text-sm text-muted">
+            {en ? "First measurement" : "Eerste meting"} · {[...new Set(first)].join(", ")}
+          </p>
+        )}
         {prs.length > 0 && (
           <div className="mt-6 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-5 text-left shadow-[0_8px_30px_-8px_rgb(245_158_11_/_0.35)]">
             <h2 className="mb-3 text-center font-semibold text-amber-300">
               <Trophy aria-hidden="true" size={18} className="inline-block align-text-bottom" />{" "}
               {prs.length} {prs.length === 1 ? t("done.record") : t("done.records")}
             </h2>
-            <ul className="space-y-2">
-              {prs.map((pr) => (
-                <li key={pr.id} className="flex items-center justify-between gap-3">
-                  <Link
-                    href={`/exercises/${pr.id}`}
-                    className="truncate font-medium hover:text-amber-300"
-                  >
+            <ul className="divide-y divide-amber-500/20">
+              {prs.map((pr, i) => (
+                <li key={i} className="py-2 text-sm">
+                  <Link href={`/exercises/${pr.id}`} className="font-semibold">
                     {pr.name}
+                    {pr.unilateral && (en ? " · per side" : " · per kant")}
                   </Link>
-                  <span className="shrink-0 text-sm text-amber-200">
-                    {pr.isFirst ? t("done.firstTime") : `${pr.e1rm.toFixed(1)} ${unit} e1RM`}
-                  </span>
+                  <p className="mt-1 text-muted">
+                    {labels[pr.kind]}
+                    {pr.kind === "reps" &&
+                      (pr.at
+                        ? " · " + amount(pr.at, 3)
+                        : en
+                          ? " · no extra load"
+                          : " · zonder extra gewicht")}
+                  </p>
+                  <p className="mt-1 font-bold tabular-nums text-amber-200">
+                    {pr.kind === "reps"
+                      ? pr.previous
+                      : amount(pr.previous, pr.kind === "weight" ? 3 : 1)}{" "}
+                    →{" "}
+                    {pr.kind === "reps"
+                      ? pr.current
+                      : amount(pr.current, pr.kind === "weight" ? 3 : 1)}
+                  </p>
                 </li>
               ))}
             </ul>
@@ -209,7 +211,7 @@ export default async function WorkoutDonePage({
                     .map(
                       (s) =>
                         (s.set_type === "warmup" ? "W " : "") +
-                        (s.weight ? s.weight + " " + unit + " × " : "") +
+                        (s.weight ? amount(s.weight, s.input_unit === unit ? 3 : 1) + " × " : "") +
                         s.reps +
                         " reps",
                     )
@@ -222,6 +224,11 @@ export default async function WorkoutDonePage({
             <p className="whitespace-pre-line text-sm text-muted">{session.notes}</p>
           )}
         </section>
+        <SessionPlan
+          session={id}
+          title={session.day_name ?? (en ? "My routine" : "Mijn schema")}
+          options={Array.from(choices.values())}
+        />
         <div className="mt-8 flex flex-wrap justify-center gap-3">
           <Link href="/history" className="btn-primary px-6">
             {t("done.toHistory")}

@@ -1,4 +1,5 @@
 "use client";
+import { displayKg } from "@/lib/units";
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { gymZone } from "@/lib/training";
@@ -92,7 +93,11 @@ export function LiftHistory({
             {s.workout_sets
               .slice()
               .sort((a, b) => a.position - b.position || a.set_number - b.set_number)
-              .map((r) => (r.weight != null ? r.weight + " " + unit + " × " : "") + (r.reps ?? "–"))
+              .map(
+                (r) =>
+                  (r.weight != null ? displayKg(r.weight, unit) + " " + unit + " × " : "") +
+                  (r.reps ?? "–"),
+              )
               .join("  /  ")}
           </p>
           {s.notes && <p className="mt-1 whitespace-pre-wrap break-words text-muted">{s.notes}</p>}

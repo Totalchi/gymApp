@@ -1,4 +1,5 @@
 "use server";
+import { unitLabel, storedWeight } from "@/lib/units";
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -49,8 +50,7 @@ async function notifyAssignedRoutineChange(
     .select("display_name, username")
     .eq("id", actorId)
     .maybeSingle();
-  const coachName =
-    coach?.display_name || (coach?.username ? `@${coach.username}` : "Coach");
+  const coachName = coach?.display_name || (coach?.username ? `@${coach.username}` : "Coach");
 
   // Taalvoorkeur van de ONTVANGER (de cliënt) voor de pushtekst.
   const { data: client } = await supabase
@@ -113,7 +113,9 @@ export async function duplicateRoutine(formData: FormData) {
 
   const { data: src } = await supabase
     .from("routines")
-    .select("name, description, folder_id, routine_days(name, day_type, day_order, routine_exercises(exercise_id, position, sets, reps, reps_max, weight, one_rep_max, rir, rir_max, notes, rest, rest_seconds, superset_group, unilateral, warmup_sets))")
+    .select(
+      "name, description, folder_id, routine_days(name, day_type, day_order, routine_exercises(exercise_id, position, sets, reps, reps_max, weight, input_unit, one_rep_max, rir, rir_max, notes, rest, rest_seconds, superset_group, unilateral, warmup_sets))",
+    )
     .eq("id", id)
     .single();
   if (!src) return;
@@ -271,10 +273,7 @@ export async function toggleSuperset(formData: FormData) {
   const me = rows[idx];
   if (me.superset_group != null) {
     // Loskoppelen.
-    await supabase
-      .from("routine_exercises")
-      .update({ superset_group: null })
-      .eq("id", id);
+    await supabase.from("routine_exercises").update({ superset_group: null }).eq("id", id);
   } else {
     const prev = rows[idx - 1];
     let group = prev.superset_group;
@@ -282,15 +281,9 @@ export async function toggleSuperset(formData: FormData) {
       // Nieuw groepsnummer = hoogste bestaande + 1.
       const max = Math.max(0, ...rows.map((r) => r.superset_group ?? 0));
       group = max + 1;
-      await supabase
-        .from("routine_exercises")
-        .update({ superset_group: group })
-        .eq("id", prev.id);
+      await supabase.from("routine_exercises").update({ superset_group: group }).eq("id", prev.id);
     }
-    await supabase
-      .from("routine_exercises")
-      .update({ superset_group: group })
-      .eq("id", id);
+    await supabase.from("routine_exercises").update({ superset_group: group }).eq("id", id);
   }
 
   revalidatePath(`/routines/${routineId}`);
@@ -358,13 +351,16 @@ export async function addExerciseToDay(formData: FormData) {
     .eq("day_id", dayId)
     .throwOnError();
 
-  await supabase.from("routine_exercises").insert({
-    day_id: dayId,
-    exercise_id: exerciseId,
-    position: count ?? 0,
-    sets,
-    reps,
-  }).throwOnError();
+  await supabase
+    .from("routine_exercises")
+    .insert({
+      day_id: dayId,
+      exercise_id: exerciseId,
+      position: count ?? 0,
+      sets,
+      reps,
+    })
+    .throwOnError();
 
   await notifyAssignedRoutineChange(supabase, user.id, routineId, "coach_add", {
     to: await exerciseName(supabase, exerciseId),
@@ -389,10 +385,7 @@ export async function swapRoutineExercise(formData: FormData) {
   const oldExerciseId = row?.exercise_id as string | undefined;
   if (oldExerciseId === newExerciseId) return;
 
-  await supabase
-    .from("routine_exercises")
-    .update({ exercise_id: newExerciseId })
-    .eq("id", id);
+  await supabase.from("routine_exercises").update({ exercise_id: newExerciseId }).eq("id", id);
 
   await notifyAssignedRoutineChange(supabase, user.id, routineId, "coach_swap", {
     from: await exerciseName(supabase, oldExerciseId),
@@ -408,7 +401,8 @@ export async function updateRoutineExercise(formData: FormData) {
   const routineId = String(formData.get("routine_id"));
 
   const sets = toInt(formData.get("sets"));
-  const weight = toNum(formData.get("weight"));
+  const unit = unitLabel(formData.get("unit"));
+  const weight = storedWeight(toNum(formData.get("weight")), unit, toNum(formData.get("baseline")));
   const notes = String(formData.get("notes") ?? "").trim() || null;
   const rest = String(formData.get("rest") ?? "").trim() || null;
 
@@ -417,11 +411,16 @@ export async function updateRoutineExercise(formData: FormData) {
   const repsMaxRaw = String(formData.get("reps_max") ?? "");
   const repsNums = repsRaw.match(/\d+/g)?.map((n) => parseInt(n, 10)) ?? [];
   const reps = repsNums[0];
-  if (!sets || sets < 1 || !reps || !/^\s*\d+(?:\s*[-–]\s*\d+)?\s*$/.test(repsRaw) ||
-      (weight != null && weight < 0)) throw new Error("Invalid set target");
+  if (
+    !sets ||
+    sets < 1 ||
+    !reps ||
+    !/^\s*\d+(?:\s*[-–]\s*\d+)?\s*$/.test(repsRaw) ||
+    (weight != null && weight < 0)
+  )
+    throw new Error("Invalid set target");
   const repsMaxField = toInt(formData.get("reps_max"));
-  let repsMax =
-    repsMaxRaw.trim() !== "" ? repsMaxField : repsNums.length > 1 ? repsNums[1] : null;
+  let repsMax = repsMaxRaw.trim() !== "" ? repsMaxField : repsNums.length > 1 ? repsNums[1] : null;
   if (repsMax != null && repsMax < reps) throw new Error("Invalid range");
   if (repsMax === reps) repsMax = null; // geen bereik nodig
 
@@ -440,6 +439,7 @@ export async function updateRoutineExercise(formData: FormData) {
       reps,
       reps_max: repsMax,
       weight,
+      input_unit: unit,
       rir,
       rir_max: rirMax,
       notes,
@@ -476,36 +476,41 @@ export async function deleteRoutineExercise(formData: FormData) {
 // ---------------------------------------------------------------------------
 // Herordenen (drag & drop)
 // ---------------------------------------------------------------------------
-export async function reorderDays(routineId: string, orderedIds: string[]) {
-  const { supabase } = await requireUser();
-  await Promise.all(
-    orderedIds.map((id, index) =>
-      supabase
-        .from("routine_days")
-        .update({ day_order: index })
-        .eq("id", id)
-        .eq("routine_id", routineId),
-    ),
-  );
-  revalidatePath(`/routines/${routineId}`);
-}
-
-export async function reorderExercises(
+export async function arrangeRoutine(
   routineId: string,
-  dayId: string,
+  dayId: string | null,
   orderedIds: string[],
+  previous: string[],
 ) {
   const { supabase } = await requireUser();
-  await Promise.all(
-    orderedIds.map((id, index) =>
-      supabase
-        .from("routine_exercises")
-        .update({ position: index })
-        .eq("id", id)
-        .eq("day_id", dayId),
-    ),
-  );
+  const { error } = await supabase.rpc("arrange_routine", {
+    p_routine: routineId,
+    p_day: dayId,
+    p_ids: orderedIds,
+    p_previous: previous,
+  });
+  if (error) return false;
   revalidatePath(`/routines/${routineId}`);
+  revalidatePath("/dashboard");
+  return true;
+}
+
+export async function planFromSession(
+  session: string,
+  name: string,
+  items: { id: string; position: number; sets: number; reps: number }[],
+  requestId: string,
+) {
+  const { supabase } = await requireUser();
+  const { data, error } = await supabase.rpc("plan_from_session", {
+    p_session: session,
+    p_name: name,
+    p_items: items,
+    p_new: requestId,
+  });
+  if (error || data !== requestId) return null;
+  revalidatePath("/dashboard");
+  return requestId;
 }
 
 function toInt(v: FormDataEntryValue | null): number | null {
@@ -513,8 +518,25 @@ function toInt(v: FormDataEntryValue | null): number | null {
   return Number.isFinite(n) ? n : null;
 }
 function toNum(v: FormDataEntryValue | null): number | null {
-  const s = String(v ?? "").replace(",", ".").trim();
+  const s = String(v ?? "")
+    .replace(",", ".")
+    .trim();
   if (s === "") return null;
   const n = parseFloat(s);
   return Number.isFinite(n) ? n : null;
+}
+
+export async function setRotation(formData: FormData) {
+  const { supabase, user } = await requireUser();
+  const id = String(formData.get("id"));
+  await supabase
+    .from("routines")
+    .update({ rotate_days: formData.get("rotate") === "yes" })
+    .eq("id", id)
+    .eq("user_id", user.id)
+    .select("id")
+    .single()
+    .throwOnError();
+  revalidatePath("/dashboard");
+  revalidatePath("/routines/" + id);
 }

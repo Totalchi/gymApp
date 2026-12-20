@@ -4,7 +4,7 @@ import { validPerformedSet } from "./training";
 import { SET_TYPES } from "./types";
 import { parseRestToSeconds } from "./rest";
 
-export type Previous = { weight: number | null; reps: number | null };
+export type Previous = { kg?: number | null; weight: number | null; reps: number | null };
 export type Plan = {
   id: string;
   routineId: string;
@@ -15,6 +15,8 @@ export type Plan = {
     exercise_id: string;
     position: number;
     sets: number;
+    kg?: number | null;
+    maxKg?: number | null;
     warmup_sets: number;
     reps: number | null;
     reps_max: number | null;
@@ -46,7 +48,11 @@ export type Session = {
   routineId?: string;
   local: boolean;
 };
-export type Opening = Session & { initialGroups: LoggerInitialGroup[]; initialNotes: string };
+export type Opening = Session & {
+  unit?: "kg" | "lb";
+  initialGroups: LoggerInitialGroup[];
+  initialNotes: string;
+};
 export type Job = Session & {
   receipt: string;
   finished: string;
@@ -55,6 +61,7 @@ export type Job = Session & {
   sets: {
     exercise_id: string;
     exercise_name: string;
+    input_unit?: "kg" | "lb" | null;
     set_number: number;
     weight: number | null;
     reps: number | null;
@@ -85,6 +92,8 @@ export function validJob(job: Job) {
       (s) =>
         s &&
         s.completed === true &&
+        (s.input_unit == null || s.input_unit === "lb" || s.input_unit === "kg") &&
+        (s.one_rep_max == null || (Number.isFinite(s.one_rep_max) && s.one_rep_max >= 0)) &&
         typeof s.exercise_id === "string" &&
         !!s.exercise_id &&
         typeof s.exercise_name === "string" &&
@@ -124,6 +133,8 @@ export function planGroups(kit: Kit, plan: Plan): LoggerInitialGroup[] {
         return {
           setType: warm ? "warmup" : "normal",
           completed: false,
+          kg: warm ? undefined : (prev?.kg ?? p.kg),
+          maxKg: p.maxKg,
           weight: warm ? (first ? Math.round(first) / 2 : null) : (prev?.weight ?? p.weight),
           reps: warm ? null : (prev?.reps ?? null),
           oneRm: warm ? null : p.one_rep_max,
