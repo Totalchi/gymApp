@@ -38,10 +38,12 @@ import { autosaveWorkout, saveWorkout } from "@/app/workout/actions";
 import { createClient } from "@/lib/supabase/client";
 import { useUnit } from "@/components/UnitProvider";
 import { useT, useLang } from "@/components/LangProvider";
+import { ShortSession } from "./ShortSession";
 import { PlateCalculator } from "@/components/PlateCalculator";
 import { ExercisePicker } from "@/components/ExercisePicker";
 import { ExerciseDetailModal } from "@/components/ExerciseDetailModal";
-import type { ProgressionSuggestion } from "@/lib/progression";
+import { LiftTools, type LiftPrefs } from "./LiftTools";
+import { swapRows, copyForward, elapsedSeconds } from "@/lib/liftTools";
 import type { SetType, Exercise } from "@/lib/types";
 import { SetEditor } from "./SetEditor";
 import { extraSet, seedUntouched, type SetRow } from "@/lib/setEntry";
@@ -51,10 +53,11 @@ interface Group {
   name: string;
   image: string | null;
   restSeconds: number | null;
+  targetRir?: number | null;
   instruction?: string;
   superset?: number | null;
   previous: { weight: number | null; reps: number | null }[];
-  suggestion: ProgressionSuggestion | null;
+  planned?: number;
   unilateral: boolean;
   repTarget: string | null;
   sets: SetRow[];
@@ -65,10 +68,11 @@ export interface LoggerInitialGroup {
   name: string;
   image: string | null;
   restSeconds: number | null;
+  targetRir?: number | null;
   instruction?: string;
   superset?: number | null;
   previous: { weight: number | null; reps: number | null }[];
-  suggestion?: ProgressionSuggestion | null;
+  planned?: number;
   unilateral?: boolean;
   repTarget?: string | null;
   sets: {
@@ -184,10 +188,11 @@ export function WorkoutLogger({
       name: g.name,
       image: g.image,
       restSeconds: g.restSeconds ?? null,
+      targetRir: g.targetRir,
       instruction: g.instruction,
       superset: g.superset,
       previous: g.previous,
-      suggestion: g.suggestion ?? null,
+      planned: g.planned,
       unilateral: g.unilateral ?? false,
       repTarget: g.repTarget ?? null,
       sets: g.sets.map((s) => ({
@@ -216,7 +221,16 @@ export function WorkoutLogger({
       setAutoScroll(localStorage.getItem("gymapp-auto-scroll") !== "off");
     } catch {}
   }, []);
+  const [focus, setFocus] = useState(false);
+  const [focused, setFocused] = useState(0);
   function goTo(index: number) {
+    setFocused(index);
+    if (focus) {
+      requestAnimationFrame(() =>
+        document.getElementById("lift-" + index)?.scrollIntoView({ block: "nearest" }),
+      );
+      return;
+    }
     document.getElementById("lift-" + index)?.scrollIntoView({
       block: "start",
       behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -247,6 +261,7 @@ export function WorkoutLogger({
       [next[gi], next[ni]] = [next[ni], next[gi]];
       return next;
     });
+    setFocused(gi + dir);
     closeMenu();
   }
 
@@ -274,37 +289,30 @@ export function WorkoutLogger({
   }
 
   function swapExercise(ex: Exercise) {
+    if (swapIdx === null) return;
+    const source = groups[swapIdx];
+    setSwapIdx(null);
+    if (!source || source.exerciseId === ex.id) return;
+    const { kept, remaining } = swapRows(source.sets);
+    const blocks: Group[] = kept.length ? [{ ...source, sets: kept }] : [];
+    const index = swapIdx + blocks.length;
+    blocks.push({
+      exerciseId: ex.id,
+      name: ex.name,
+      image: ex.image_urls?.[0] ?? null,
+      restSeconds: source.restSeconds,
+      previous: [],
+      unilateral: false,
+      repTarget: source.repTarget,
+      superset: kept.length ? null : source.superset,
+      sets: remaining,
+    });
     setUndo(groups);
     setPlateTarget(null);
-    setJumpTo(null);
-    setGroups((prev) =>
-      prev.map((g, i) =>
-        i !== swapIdx
-          ? g
-          : {
-              ...g,
-              sets: g.sets.map(() => ({
-                reps: "",
-                weight: "",
-                rir: "",
-                oneRm: "",
-                setType: "normal" as const,
-                completed: false,
-              })),
-              exerciseId: ex.id,
-              name: ex.name,
-              image: ex.image_urls?.[0] ?? null,
-              restSeconds: null,
-              instruction: undefined,
-              superset: null,
-              previous: [],
-              suggestion: null,
-              unilateral: false,
-              repTarget: null,
-            },
-      ),
-    );
-    setSwapIdx(null);
+    setJumpTo(index);
+    setGroups([...groups.slice(0, swapIdx), ...blocks, ...groups.slice(swapIdx + 1)]);
+    setFocused(index);
+    requestAnimationFrame(() => goTo(index));
     void loadPrevious(ex.id);
   }
 
@@ -382,7 +390,7 @@ export function WorkoutLogger({
         image: ex.image_urls?.[0] ?? null,
         restSeconds: null,
         previous: [],
-        suggestion: null,
+
         unilateral: false,
         repTarget: null,
         sets: [row],
@@ -390,19 +398,34 @@ export function WorkoutLogger({
     ]);
   }
   const unit = useUnit();
-  const [increment, setIncrement] = useState(unit === "kg" ? 2.5 : 5);
+  const [prefs, setPrefs] = useState<Record<string, LiftPrefs>>({});
+  const [defaultStep, setDefaultStep] = useState(unit === "kg" ? 2.5 : 5);
+  const prefsKey = "gym-lifts:" + owner + ":" + unit;
+  const [prefsError, setPrefsError] = useState(false);
   useEffect(() => {
     try {
       const saved = Number(localStorage.getItem("gymapp-step-" + unit));
       const options = unit === "kg" ? [0.5, 1, 1.25, 2.5, 5, 10] : [1, 2.5, 5, 10, 20];
-      setIncrement(options.includes(saved) ? saved : unit === "kg" ? 2.5 : 5);
-    } catch {}
-  }, [unit]);
-  function changeStep(value: number) {
-    setIncrement(value);
+      setDefaultStep(options.includes(saved) ? saved : unit === "kg" ? 2.5 : 5);
+      setPrefs(JSON.parse(localStorage.getItem(prefsKey) ?? "{}") ?? {});
+    } catch {
+      setPrefsError(true);
+    }
+  }, [prefsKey, unit]);
+  function changePrefs(id: string, patch: LiftPrefs) {
+    const value = { ...prefs, [id]: { ...prefs[id], ...patch } };
+    setPrefs(value);
     try {
-      localStorage.setItem("gymapp-step-" + unit, String(value));
-    } catch {}
+      localStorage.setItem(prefsKey, JSON.stringify(value));
+      setPrefsError(false);
+    } catch {
+      setPrefsError(true);
+    }
+  }
+  function changeRows(gi: number, sets: SetRow[]) {
+    setUndo(groups);
+    setPlateTarget(null);
+    setGroups(groups.map((g, i) => (gi === i ? { ...g, sets } : g)));
   }
   const t = useT();
 
@@ -422,10 +445,30 @@ export function WorkoutLogger({
   const startKey = `gymapp-workout-start-${sessionId}`;
   const startMs = useRef(Date.parse(performedAt));
   const [elapsed, setElapsed] = useState(initialDuration);
+  const pauseKey = "gym-pause:" + owner + ":" + sessionId;
+  const pause = useRef<{ total: number; at: number | null }>({ total: 0, at: null });
+  const [paused, setPaused] = useState(false);
+  function toggleClock() {
+    const now = Date.now(),
+      p = pause.current;
+    pause.current =
+      p.at === null ? { ...p, at: now } : { total: p.total + Math.max(0, now - p.at), at: null };
+    setPaused(pause.current.at !== null);
+    try {
+      localStorage.setItem(pauseKey, JSON.stringify(pause.current));
+    } catch {
+      setLocalError(true);
+    }
+  }
 
   useEffect(() => {
     try {
       purgeOldDrafts();
+      const p = JSON.parse(localStorage.getItem(pauseKey) ?? "null");
+      if (!editing && p && Number.isFinite(p.total) && (p.at === null || Number.isFinite(p.at))) {
+        pause.current = p;
+        setPaused(p.at !== null);
+      }
       const raw = localStorage.getItem(draftKey);
       if (raw) {
         const draft = JSON.parse(raw);
@@ -442,12 +485,14 @@ export function WorkoutLogger({
     setReady(true);
     if (editing) return;
     function tick() {
-      setElapsed(Math.max(0, Math.floor((Date.now() - startMs.current) / 1000)));
+      setElapsed(
+        elapsedSeconds(startMs.current, pause.current.total, pause.current.at, Date.now()),
+      );
     }
     tick();
     const id = setInterval(tick, 1000);
     return () => clearInterval(id);
-  }, [draftKey, editing, startKey]);
+  }, [draftKey, editing, startKey, pauseKey]);
 
   useEffect(() => {
     if (editing || offlineKit || owner !== currentOwner()) return;
@@ -609,9 +654,29 @@ export function WorkoutLogger({
   }
 
   // Drie korte piepjes + trilling als de rust om is.
+  const signals = useRef({ sound: true, vibrate: true });
+  const [feedback, setFeedback] = useState(signals.current);
+  useEffect(() => {
+    try {
+      const stored = JSON.parse(localStorage.getItem("gym-signals") ?? "null");
+      if (stored) {
+        signals.current = stored;
+        setFeedback(stored);
+      }
+    } catch {}
+  }, []);
+  function signal(key: "sound" | "vibrate") {
+    const value = { ...feedback, [key]: !feedback[key] };
+    signals.current = value;
+    setFeedback(value);
+    if (value.sound) ensureAudio();
+    try {
+      localStorage.setItem("gym-signals", JSON.stringify(value));
+    } catch {}
+  }
   function playDone() {
     const ctx = audioRef.current;
-    if (ctx) {
+    if (ctx && signals.current.sound) {
       try {
         if (ctx.state === "suspended") void ctx.resume();
         const beep = (delay: number, freq: number) => {
@@ -634,7 +699,7 @@ export function WorkoutLogger({
       } catch {}
     }
     try {
-      navigator.vibrate?.([300, 120, 300]);
+      if (signals.current.vibrate) navigator.vibrate?.([300, 120, 300]);
     } catch {}
   }
 
@@ -744,9 +809,16 @@ export function WorkoutLogger({
     setPlateTarget(null);
     if (editing) return;
     try {
-      navigator.vibrate?.(18);
+      if (signals.current.vibrate) navigator.vibrate?.(18);
     } catch {}
     const step = afterSet(snapshot, gi, si);
+    if (focus) {
+      const another = snapshot.findIndex((g, i) =>
+        g.sets.some((s, j) => !s.completed && (i !== gi || j !== si)),
+      );
+      const here = snapshot[gi].sets.some((s, j) => !s.completed && si !== j);
+      setFocused(step.target >= 0 ? step.target : here || another < 0 ? gi : another);
+    }
     setJumpTo(step.target >= 0 ? step.target : null);
     if (step.rest && restDuration > 0) startRest(snapshot[gi].restSeconds ?? restDuration);
     else stopRest();
@@ -837,6 +909,7 @@ export function WorkoutLogger({
   const durationOk =
     !duration || (+duration > 0 && Number.isInteger(+duration) && +duration <= 1440);
   const volume = volumeOf(logged);
+  const workVolume = volumeOf(logged.filter((s) => s.set_type !== "warmup"));
   const next =
     jumpTo != null && groups[jumpTo]?.sets.some((s) => !s.completed)
       ? jumpTo
@@ -1004,7 +1077,7 @@ export function WorkoutLogger({
           )}
         </div>
       </div>
-      {localError && (
+      {(localError || prefsError) && (
         <p role="alert" className="p-2 text-center text-xs text-warning">
           {t("log.storage")}
         </p>
@@ -1036,6 +1109,69 @@ export function WorkoutLogger({
           <RotateCcw size={16} /> {t("log.undo")}
         </button>
       )}
+      {!editing && (
+        <div className="border-b border-line bg-surface">
+          <div className="mx-auto flex max-w-3xl items-center gap-1 px-2">
+            <button
+              type="button"
+              className="min-h-11 rounded-lg px-3 text-sm font-bold text-muted aria-pressed:bg-primary/15 aria-pressed:text-primary"
+              aria-pressed={focus}
+              onClick={() => {
+                setFocused(next >= 0 ? next : 0);
+                setFocus(!focus);
+              }}
+            >
+              {focus ? (en ? "All exercises" : "Alle oefeningen") : "Focus"}
+            </button>
+            <button
+              type="button"
+              className="min-h-11 px-2 text-sm font-semibold text-muted aria-pressed:text-warning"
+              aria-pressed={paused}
+              onClick={toggleClock}
+            >
+              {paused ? (en ? "Resume" : "Hervatten") : en ? "Pause workout" : "Training pauzeren"}
+            </button>
+            <details className="relative ml-auto">
+              <summary className="flex min-h-11 cursor-pointer items-center px-2 text-sm text-muted">
+                {en ? "More" : "Meer"} ▾
+              </summary>
+              <div className="card absolute right-0 z-30 w-48 p-3 shadow-lg">
+                {groups.length > 1 && (
+                  <ShortSession
+                    groups={groups}
+                    owner={owner}
+                    rest={restDuration}
+                    apply={(kept) => {
+                      setUndo(groups);
+                      setPlateTarget(null);
+                      setJumpTo(null);
+                      const nextGroups = groups.filter((_, i) => kept.has(i));
+                      setGroups(nextGroups);
+                      setFocused(
+                        Math.max(
+                          0,
+                          nextGroups.findIndex((g) => g.sets.some((s) => !s.completed)),
+                        ),
+                      );
+                    }}
+                  />
+                )}
+                {(["sound", "vibrate"] as const).map((k) => (
+                  <label key={k} className="flex min-h-11 items-center gap-3 text-sm">
+                    <input
+                      type="checkbox"
+                      className="size-5"
+                      checked={feedback[k]}
+                      onChange={() => signal(k)}
+                    />
+                    {k === "sound" ? (en ? "Sound" : "Geluid") : en ? "Vibration" : "Trilling"}
+                  </label>
+                ))}
+              </div>
+            </details>
+          </div>
+        </div>
+      )}
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <div className="mx-auto max-w-3xl space-y-4 px-2 py-4 sm:px-4">
           {!editing && (
@@ -1044,7 +1180,7 @@ export function WorkoutLogger({
               {groups.length > 1 && (
                 <select
                   aria-label={t("log.jump")}
-                  value=""
+                  value={focus ? String(Math.min(focused, groups.length - 1)) : ""}
                   onChange={(e) => goTo(Number(e.target.value))}
                   className="min-h-11 max-w-[48%] truncate rounded-xl bg-surface px-2 text-sm text-muted"
                 >
@@ -1069,9 +1205,10 @@ export function WorkoutLogger({
           )}
           {groups.map((g, gi) => (
             <section
+              hidden={focus && gi !== Math.min(focused, groups.length - 1)}
               key={g.exerciseId + gi}
               id={`lift-${gi}`}
-              className={`card scroll-mt-3 ${next === gi ? "border-primary/50" : ""}`}
+              className={`card scroll-mt-3 ${focus ? "lift-focus" : ""} ${next === gi ? "border-primary/50" : ""}`}
             >
               {linked.includes(g) && (
                 <div className="flex flex-wrap items-center justify-between gap-1 rounded-t-2xl bg-primary/10 px-3 py-2 text-xs text-primary">
@@ -1194,6 +1331,11 @@ export function WorkoutLogger({
                           className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left transition hover:bg-surface2"
                         >
                           ↔ {t("wk.swap")}
+                          {g.sets.some((s) => s.completed) && (
+                            <span className="mt-1 block text-xs text-muted">
+                              {en ? "Logged sets stay here" : "Afgevinkte sets blijven staan"}
+                            </span>
+                          )}
                         </button>
                         <button
                           type="button"
@@ -1220,24 +1362,30 @@ export function WorkoutLogger({
                   {g.instruction}
                 </p>
               )}
-              {g.suggestion && g.suggestion.kind === "up" && (
-                <div className="border-b border-line bg-emerald-500/10 px-4 py-2 text-xs font-medium text-success">
-                  {t("wk.progressHint")}{" "}
-                  <span className="font-bold tabular-nums">
-                    {g.suggestion.weight} {unit}
-                  </span>{" "}
-                  <span className="text-success">(+{g.suggestion.delta})</span>
-                </div>
-              )}
-
+              <LiftTools
+                owner={owner}
+                exerciseId={g.exerciseId}
+                before={performedAt}
+                rows={g.sets}
+                previous={g.previous}
+                planned={g.planned}
+                target={g.repTarget}
+                editing={editing}
+                prefs={prefs[g.exerciseId] ?? {}}
+                step={prefs[g.exerciseId]?.step ?? defaultStep}
+                change={(p) => changePrefs(g.exerciseId, p)}
+                add={(sets) => changeRows(gi, [...sets, ...g.sets])}
+              />
               <SetEditor
                 gi={gi}
                 rows={g.sets}
                 previous={g.previous}
+                targetRir={g.targetRir}
                 target={g.repTarget}
                 editing={editing}
-                step={increment}
-                onStep={changeStep}
+                step={prefs[g.exerciseId]?.step ?? defaultStep}
+                onStep={(value) => changePrefs(g.exerciseId, { step: value })}
+                onCopy={(si, field) => changeRows(gi, copyForward(g.sets, si, field))}
                 onChange={(si, patch) => patchSet(gi, si, patch)}
                 onSelectWeight={(si) => setPlateTarget({ gi, si })}
                 onCheck={(si) => toggleComplete(gi, si)}
@@ -1309,7 +1457,13 @@ export function WorkoutLogger({
             </div>
             <p className="truncate text-xs text-muted">
               {Math.round(volume).toLocaleString()} {unit} ·{" "}
-              {editing ? t("log.edit") : t("wk.inProgress")}
+              {paused
+                ? en
+                  ? "Paused"
+                  : "Gepauzeerd"
+                : editing
+                  ? t("log.edit")
+                  : t("wk.inProgress")}
             </p>
           </div>
           {next !== -1 && (
@@ -1346,8 +1500,14 @@ export function WorkoutLogger({
           {dayName}
         </h2>
         <p className="mt-2 font-semibold">
-          {fmtTime(elapsed)} · {completedCount}/{totalSets} sets · {Math.round(volume)} {unit}
+          {fmtTime(elapsed)} · {completedCount}/{totalSets} sets
         </p>
+        {
+          <p className="mt-1 text-sm text-muted">
+            {en ? "Working volume" : "Werkvolume"} {workVolume} {unit} · {en ? "Total" : "Totaal"}{" "}
+            {volume} {unit}
+          </p>
+        }
         <p className="my-4 text-sm text-muted">
           {!completedCount
             ? t("log.none")
@@ -1431,7 +1591,12 @@ export function WorkoutLogger({
         />
       )}
       {swapIdx !== null && (
-        <ExercisePicker kit={cached} onPick={swapExercise} onClose={() => setSwapIdx(null)} />
+        <ExercisePicker
+          replacing={groups[swapIdx]?.exerciseId}
+          kit={cached}
+          onPick={swapExercise}
+          onClose={() => setSwapIdx(null)}
+        />
       )}
       {detailEx && <ExerciseDetailModal exercise={detailEx} onClose={() => setDetailEx(null)} />}
     </div>

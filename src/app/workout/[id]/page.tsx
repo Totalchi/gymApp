@@ -1,8 +1,9 @@
+import { allPages } from "@/lib/pages";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
 import { parseRestToSeconds } from "@/lib/rest";
-import { suggestProgression } from "@/lib/progression";
+
 import { WorkoutLogger, type LoggerInitialGroup } from "@/components/WorkoutLogger";
 import type { WorkoutSet } from "@/lib/types";
 
@@ -47,25 +48,26 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
 
   // "Vorige keer": sets uit de meest recente eerdere sessie per oefening.
   const previousByExercise: Record<string, { weight: number | null; reps: number | null }[]> = {};
-  // Werksets (zonder warmup) van de vorige keer — voor de progressie-suggestie.
-  const prevWorkingByExercise: Record<string, { weight: number | null; reps: number | null }[]> =
-    {};
   if (exerciseIds.length && user) {
     // Alleen JOUW afgeronde sessies (server-side gefilterd): RLS laat ook
     // gedeelde workouts van gevolgden door en die horen niet in "vorige keer".
     // Scheelt bovendien veel data op de pagina die je mid-workout opent.
-    const { data: prev } = await supabase
-      .from("workout_sets")
-      .select(
-        "exercise_id, set_number, weight, reps, rir, set_type, session:workout_sessions!inner(id, user_id, performed_at, completed_at)",
-      )
-      .in("exercise_id", exerciseIds)
-      .neq("session_id", id)
-      .eq("session.user_id", user.id)
-      .eq("completed", true)
-      .lt("session.performed_at", session.performed_at)
-      .not("session.completed_at", "is", null)
-      .order("set_number");
+    const prev = await allPages((from, to) =>
+      supabase
+        .from("workout_sets")
+        .select(
+          "exercise_id, set_number, weight, reps, rir, set_type, session:workout_sessions!inner(id, user_id, performed_at, completed_at)",
+        )
+        .in("exercise_id", exerciseIds)
+        .neq("session_id", id)
+        .eq("session.user_id", user.id)
+        .eq("completed", true)
+        .lt("session.performed_at", session.performed_at)
+        .not("session.completed_at", "is", null)
+        .order("set_number")
+        .order("id")
+        .range(from, to),
+    );
     type PrevRow = {
       exercise_id: string;
       set_number: number;
@@ -93,16 +95,12 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
           weight: r.weight,
           reps: r.reps,
         });
-      if (r.set_type !== "warmup") {
-        (prevWorkingByExercise[r.exercise_id] ??= []).push({
-          weight: r.weight,
-          reps: r.reps,
-        });
-      }
     }
   }
 
   // Schema-doelen per oefening (rusttijd + rep-bereik + doel-RIR).
+  const goals = new Map<string, number>();
+  const counts = new Map<string, number>();
   const links = new Map<string, number[]>();
   const notesByExercise: Record<string, string> = {};
   const restByExercise: Record<string, number> = {};
@@ -111,11 +109,13 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
   if (session.day_id) {
     const { data: planned } = await supabase
       .from("routine_exercises")
-      .select("exercise_id, rest, reps, reps_max, unilateral, notes, superset_group")
+      .select("exercise_id, sets, rest, rir, reps, reps_max, unilateral, notes, superset_group")
       .order("position")
       .eq("day_id", session.day_id);
     for (const p of (planned ?? []) as {
       exercise_id: string;
+      rir: number | null;
+      sets: number;
       rest: string | null;
       superset_group: number | null;
       notes: string | null;
@@ -123,6 +123,8 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
       reps_max: number | null;
       unilateral: boolean | null;
     }[]) {
+      if (p.rir != null) goals.set(p.exercise_id, p.rir);
+      counts.set(p.exercise_id, p.sets);
       const entries = links.get(p.exercise_id) ?? [];
       entries.push(p.superset_group ?? 0);
       links.set(p.exercise_id, entries);
@@ -145,9 +147,6 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
       indexByExercise.set(key, gi);
       const meta = metaById.get(s.exercise_id);
       const target = targetByExercise[s.exercise_id];
-      const suggestion = target
-        ? suggestProgression(prevWorkingByExercise[s.exercise_id] ?? [], target)
-        : null;
       const repTarget =
         target?.repLow != null
           ? target.repHigh != null && target.repHigh !== target.repLow
@@ -159,10 +158,11 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
         name: meta?.name ?? s.exercise_name ?? "Oefening",
         image: meta?.image ?? null,
         restSeconds: restByExercise[s.exercise_id] ?? null,
+        targetRir: goals.get(s.exercise_id),
         instruction: notesByExercise[s.exercise_id],
         superset: links.get(s.exercise_id)?.shift() || null,
         previous: previousByExercise[s.exercise_id] ?? [],
-        suggestion: suggestion && suggestion.kind === "up" ? suggestion : null,
+        planned: counts.get(s.exercise_id),
         unilateral: s.unilateral ?? unilateralByExercise[s.exercise_id] ?? false,
         repTarget,
         sets: [],

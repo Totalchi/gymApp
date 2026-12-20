@@ -1,3 +1,4 @@
+import { allPages } from "@/lib/pages";
 import { estimateOneRepMax } from "./rir";
 import type { createClient } from "./supabase/server";
 export async function recordPRs(
@@ -25,16 +26,20 @@ export async function recordPRs(
     }
     const exIds = Object.keys(sessionBest);
     if (exIds.length) {
-      const { data: prevSets } = await supabase
-        .from("workout_sets")
-        .select(
-          "exercise_id, weight, reps, rir, set_type, session:workout_sessions!inner(user_id,completed_at)",
-        )
-        .in("exercise_id", exIds)
-        .eq("session.user_id", user.id)
-        .eq("completed", true)
-        .not("session.completed_at", "is", null)
-        .neq("session_id", sessionId);
+      const prevSets = await allPages((from, to) =>
+        supabase
+          .from("workout_sets")
+          .select(
+            "exercise_id, weight, reps, rir, set_type, session:workout_sessions!inner(user_id,completed_at)",
+          )
+          .in("exercise_id", exIds)
+          .eq("session.user_id", user.id)
+          .eq("completed", true)
+          .not("session.completed_at", "is", null)
+          .neq("session_id", sessionId)
+          .order("id")
+          .range(from, to),
+      );
       type PR = {
         rir: number | null;
         exercise_id: string;

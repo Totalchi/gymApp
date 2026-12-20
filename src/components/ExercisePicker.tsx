@@ -1,5 +1,7 @@
 "use client";
 
+import { createClient } from "@/lib/supabase/client";
+import { alternatives } from "@/lib/gear";
 import type { Kit } from "@/lib/offlineTraining";
 import { setPresets } from "@/lib/setEntry";
 import { Dumbbell, Plus, Check } from "lucide-react";
@@ -12,6 +14,7 @@ import { useT, useLang } from "@/components/LangProvider";
 import { type Exercise } from "@/lib/types";
 
 export function ExercisePicker({
+  replacing,
   dayId,
   routineId,
   onClose,
@@ -19,6 +22,7 @@ export function ExercisePicker({
   quickPick = false,
   kit,
 }: {
+  replacing?: string;
   dayId?: string;
   routineId?: string;
   onClose: () => void;
@@ -27,7 +31,42 @@ export function ExercisePicker({
   quickPick?: boolean;
   kit?: Kit;
 }) {
-  const { filters, results, footer, favoriteButton } = useExerciseSearch(0, true, "", kit);
+  const { filters, results, footer, favoriteButton, available, showSuggestions } =
+    useExerciseSearch(0, true, "", kit);
+  const [catalog, setCatalog] = useState<Exercise[]>([]);
+  useEffect(() => {
+    if (!replacing || kit) return;
+    const controller = new AbortController();
+    const supabase = createClient();
+    void (async () => {
+      const { data: source } = await supabase
+        .from("exercises")
+        .select("*")
+        .eq("id", replacing)
+        .abortSignal(controller.signal)
+        .single();
+      if (!source?.primary_muscles?.length || controller.signal.aborted) return;
+      const { data } = await supabase
+        .from("exercises")
+        .select(
+          "id,name,category,level,mechanic,force,equipment,primary_muscles,secondary_muscles,image_urls",
+        )
+        .overlaps("primary_muscles", source.primary_muscles)
+        .neq("id", replacing)
+        .limit(500)
+        .abortSignal(controller.signal);
+      if (!controller.signal.aborted) setCatalog([source, ...(data ?? [])] as Exercise[]);
+    })().catch(() => {});
+    return () => controller.abort();
+  }, [replacing, kit]);
+  const options =
+    replacing && showSuggestions
+      ? alternatives(kit?.exercises ?? catalog, replacing, available)
+      : [];
+  const items = [
+    ...options,
+    ...results.filter((ex) => ex.id !== replacing && !options.some((o) => o.id === ex.id)),
+  ];
   const [added, setAdded] = useState<Set<string>>(new Set());
   const t = useT();
   const en = useLang() === "en";
@@ -113,7 +152,12 @@ export function ExercisePicker({
         </div>
         <div className="scrollbar-thin flex-1 overflow-y-auto p-3">
           <ul className="space-y-1.5">
-            {results.map((ex) => {
+            {options.length > 0 && (
+              <li className="mb-1 px-2 text-xs font-semibold text-primary">
+                {en ? "Alternatives for the same muscles" : "Alternatieven voor dezelfde spieren"}
+              </li>
+            )}
+            {items.map((ex, index) => {
               const meta = (
                 <>
                   <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-white text-slate-600 ring-1 ring-line">
@@ -146,7 +190,13 @@ export function ExercisePicker({
               );
               const label = added.has(ex.id) ? t("ex.addAnother") : t("ex.add");
               return (
-                <li key={ex.id} className="flex items-center">
+                <li
+                  key={ex.id}
+                  className={
+                    "flex items-center " +
+                    (index < options.length ? "rounded-xl bg-primary/10" : "")
+                  }
+                >
                   {onPick ? (
                     <button
                       type="button"

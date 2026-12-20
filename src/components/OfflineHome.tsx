@@ -11,6 +11,7 @@ import {
   WifiOff,
   Check,
 } from "lucide-react";
+import { Backup, Restore } from "./OfflineBackup";
 import { WorkoutLogger } from "./WorkoutLogger";
 import { UnitProvider } from "./UnitProvider";
 import { LangProvider } from "./LangProvider";
@@ -40,6 +41,7 @@ export function OfflineHome() {
   const [sessions, setSessions] = useState<Opening[]>([]);
   const [list, setList] = useState<Queued[]>([]);
   const [saved, setSaved] = useState(false);
+  const [refreshFailed, setRefreshFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const begin = useCallback((kit: Kit, plan?: Plan, replace = false) => {
     try {
@@ -125,12 +127,13 @@ export function OfflineHome() {
   const en = kit?.lang === "en";
   async function refresh() {
     setError(false);
+    setRefreshFailed(false);
     setRefreshing(true);
     try {
       await drain();
       await prepare(true);
     } catch {
-      setError(true);
+      setRefreshFailed(true);
     } finally {
       setRefreshing(false);
     }
@@ -220,6 +223,7 @@ export function OfflineHome() {
                 {volumeOf(j.sets).toLocaleString(en ? "en-GB" : "nl-BE")} {kit?.unit} ·{" "}
                 {j.seconds < 60 ? j.seconds + " s" : Math.round(j.seconds / 60) + " min"}
               </p>
+              <Backup job={j} en={en} />
               {j.problem === 409 ? (
                 <>
                   <p className="mt-2 text-sm text-warning">
@@ -322,9 +326,18 @@ export function OfflineHome() {
               <ChevronRight className="shrink-0 text-primary" size={20} />
             </button>
           ))}
+          <Restore en={en} />
+          {refreshFailed && (
+            <p className="mt-3 text-sm text-warning" role="alert">
+              {en
+                ? "Refresh failed. Your saved plan is still available."
+                : "Vernieuwen mislukt. Je bewaarde schema is nog beschikbaar."}
+            </p>
+          )}
           <div className="mt-6 flex items-center justify-between gap-2 border-t border-line pt-3 text-xs text-muted">
             <span>
               {kit.exercises.length} {en ? "exercises" : "oefeningen"} ·{" "}
+              {en ? "Last download" : "Laatst gedownload"}{" "}
               {new Date(kit.updated).toLocaleString(en ? "en-GB" : "nl-BE", {
                 dateStyle: "short",
                 timeStyle: "short",

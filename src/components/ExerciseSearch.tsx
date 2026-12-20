@@ -8,23 +8,13 @@ import { MUSCLE_GROUPS, type Exercise } from "@/lib/types";
 import { useT } from "./LangProvider";
 
 const pageSize = 36;
-const equipment = [
-  "barbell",
-  "dumbbell",
-  "cable",
-  "machine",
-  "body only",
-  "kettlebells",
-  "bands",
-  "medicine ball",
-  "exercise ball",
-  "e-z curl bar",
-  "foam roll",
-  "other",
-];
+import { equipment } from "@/lib/gear";
+import { useGear, LocationGear } from "./LocationGear";
 
 export function useExerciseSearch(refreshKey = 0, compact = false, initialMuscle = "", kit?: Kit) {
   const t = useT();
+  const { gear: profile, save } = useGear();
+  const available = profile[profile.place];
   const [query, setQuery] = useState("");
   const [muscle, setMuscle] = useState(initialMuscle);
   const [gear, setGear] = useState("");
@@ -107,6 +97,7 @@ export function useExerciseSearch(refreshKey = 0, compact = false, initialMuscle
         (ex) =>
           (!ids || ids.includes(ex.id)) &&
           (!muscle || ex.primary_muscles.includes(muscle)) &&
+          (!available.length || available.includes(ex.equipment ?? "")) &&
           (!gear || gear === ex.equipment) &&
           (!terms.length || terms.some((term) => ex.name.toLowerCase().includes(term))),
       );
@@ -152,6 +143,7 @@ export function useExerciseSearch(refreshKey = 0, compact = false, initialMuscle
         if (terms.length > 1) q = q.or(terms.map((term) => "name.ilike.%" + term + "%").join(","));
         else if (terms.length === 1) q = q.ilike("name", "%" + terms[0] + "%");
         if (muscle) q = q.contains("primary_muscles", [muscle]);
+        if (available.length) q = q.in("equipment", available);
         if (gear) q = q.eq("equipment", gear);
         const { data, error } = await q
           .range(page * pageSize, (page + 1) * pageSize)
@@ -173,7 +165,7 @@ export function useExerciseSearch(refreshKey = 0, compact = false, initialMuscle
       clearTimeout(timeout);
       controller.abort();
     };
-  }, [query, muscle, gear, page, refreshKey, retry, compact, scope, revision, kit]);
+  }, [query, muscle, gear, page, refreshKey, retry, compact, scope, revision, kit, available]);
   const filtered = !!(query || gear || muscle);
   const filters = (
     <div className="space-y-2">
@@ -248,13 +240,21 @@ export function useExerciseSearch(refreshKey = 0, compact = false, initialMuscle
           }}
         >
           <option value="">{t("ex.gear")}</option>
-          {equipment.map((g) => (
+          {(available.length ? available : equipment).map((g) => (
             <option key={g} value={g}>
               {g}
             </option>
           ))}
         </select>
       </div>
+      <LocationGear
+        gear={profile}
+        save={(data) => {
+          save(data);
+          setGear("");
+          setPage(0);
+        }}
+      />
       {filtered && (
         <button
           type="button"
@@ -298,5 +298,12 @@ export function useExerciseSearch(refreshKey = 0, compact = false, initialMuscle
       )}
     </div>
   );
-  return { filters, results, footer, favoriteButton };
+  return {
+    filters,
+    results,
+    footer,
+    favoriteButton,
+    available,
+    showSuggestions: !filtered && scope === "all",
+  };
 }

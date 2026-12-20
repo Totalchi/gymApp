@@ -2,8 +2,7 @@
 
 Bouw eenvoudig wekelijkse trainingsschema's met **push / pull / legs / full-body**
 dagen, kies oefeningen uit een bibliotheek van ~870 oefeningen **met afbeeldingen**,
-vul **sets, reps en kg** in, en laat de **RIR (Reps In Reserve)** automatisch
-berekenen. Je login onthoudt al je schema's.
+vul **sets, reps en kg** in en geef eventueel je **RIR (Reps In Reserve)** aan. Je login onthoudt al je schema's.
 
 Gebouwd met **Next.js (App Router) + Supabase + Tailwind CSS**, klaar om live te
 gaan op **Vercel**.
@@ -23,7 +22,9 @@ gaan op **Vercel**.
 
 ## RIR-berekening
 
-RIR wordt berekend met de gangbare, wetenschappelijk onderbouwde aanpak
+Je eigen invoer, de richtwaarde uit het schema en de berekende schatting hebben elk een eigen betekenis. Alleen zelf ingevulde waarden worden bij nieuwe sets bewaard. Oude gegevens blijven intact.
+
+De optionele schatting bij het RIR-veld gebruikt een rekenmodel
 (geschat 1RM + RPE/RIR-tabel). Zie [`src/lib/rir.ts`](src/lib/rir.ts):
 
 1. Per oefening houden we een geschat **1RM** bij (handmatig of geschat uit een set;
@@ -139,7 +140,7 @@ Set toevoegen maakt een bewerkbare, onafgevinkte set. Nog eens loggen verschijnt
 
 - In de bibliotheek en bij het toevoegen van een oefening kun je met de ster favorieten bewaren. Recent toont tot twintig oefeningen uit voltooide sessies met aangevinkte sets.
 - Bij een superset begint de rust na de laatste oefening van de ronde. Je kunt automatisch doorscrollen uitschakelen en via Naar oefening zelf kiezen.
-- Tik op het gewicht van een open set en open de schijvencalculator. Kies de stang en de beschikbare maten. De berekening gaat uit van voldoende paren van elke gekozen maat. De voorkeuren blijven per eenheid op dit toestel bewaard.
+- Tik op het gewicht van een open set en open de schijvencalculator. Kies de stang en de beschikbare maten. Kies per maat hoeveel paren je hebt. De voorkeuren blijven per locatie, account en eenheid op dit toestel bewaard.
 - Scherm aanhouden geldt voor de open sessie zolang de browser dit ondersteunt en het toestel toestemming geeft.
 
 ### Database bijwerken
@@ -175,3 +176,22 @@ Open **Vandaag** met internet op het toestel waarop je gaat trainen. Wacht tot *
 - De app bewaart lopende sets en timers op je toestel. Afgeronde trainingen gaan naar IndexedDB. De app probeert de verzending opnieuw bij het openen, bij het hervatten, wanneer de verbinding terugkomt en elke 30 seconden zolang de app zichtbaar is. Waar beschikbaar gebruikt de browser ook Background Sync.
 - Open de app opnieuw met hetzelfde account als je toestel de app heeft afgesloten. Wis geen websitegegevens zolang trainingen nog niet gesynchroniseerd zijn. Lokale opslag blijft op dit apparaat staan en is bedoeld voor een persoonlijk toestel.
 - De service worker bewaart alleen de openbare trainingspagina en statische bestanden in Cache Storage. De server controleert de ingelogde gebruiker bij iedere upload. Automatisch opgeslagen concepten kunnen een afgeronde sessie niet opnieuw openen.
+
+- Open bij een wachtende training **Bekijk sets of maak een back-up**. Bewaar de JSON privé en kies **Back-up terugzetten** op het toestel met hetzelfde account. Een kopie bevat alleen deze training.
+- Controleer de [voortgang van alle 61 verbeterpunten](ROADMAP.md) voor de overige functies en beperkingen.
+
+### Mobiele controles met testgegevens
+
+Gebruik een apart werkexemplaar met een lokale testserver. Gebruik de volgende instellingen ook bij het bouwen omdat Next.js de publieke URL in de browsercode opneemt.
+
+```bash
+export NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:55321
+export NEXT_PUBLIC_SUPABASE_ANON_KEY=local-test-only
+npm ci
+npm install --no-save --package-lock=false playwright@1.56.1
+npx playwright install chromium
+npm run build
+bash tests/browser/check.sh
+```
+
+De test start en stopt de lokale servers zelf. Ze controleert onder meer twee offline trainingen, heropenen, back-up, accountwisseling, dubbele verzending en behoud van sets na een oefenwissel. Gebruik een nieuwe productiebuild met de juiste omgevingsvariabelen voor publicatie.

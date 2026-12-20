@@ -1,3 +1,4 @@
+import { allPages } from "@/lib/pages";
 import { Trophy, CircleCheck, Flame } from "lucide-react";
 import { gymDay, volumeOf, trainingStreak } from "@/lib/training";
 import Link from "next/link";
@@ -30,7 +31,7 @@ export default async function WorkoutDonePage({
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  const { t } = await getT();
+  const { t, lang } = await getT();
   const unit = await getUnit();
 
   const { data: session } = await supabase
@@ -76,16 +77,20 @@ export default async function WorkoutDonePage({
   const exerciseIds = Object.keys(bestThis);
   const prevBest: Record<string, number> = {};
   if (exerciseIds.length) {
-    const { data: prev } = await supabase
-      .from("workout_sets")
-      .select(
-        "exercise_id, weight, reps, rir, set_type, session:workout_sessions!inner(performed_at)",
-      )
-      .in("exercise_id", exerciseIds)
-      .neq("session_id", id)
-      .eq("session.user_id", user?.id ?? "")
-      .eq("completed", true)
-      .not("session.completed_at", "is", null);
+    const prev = await allPages((from, to) =>
+      supabase
+        .from("workout_sets")
+        .select(
+          "exercise_id, weight, reps, rir, set_type, session:workout_sessions!inner(performed_at)",
+        )
+        .in("exercise_id", exerciseIds)
+        .neq("session_id", id)
+        .eq("session.user_id", user?.id ?? "")
+        .eq("completed", true)
+        .not("session.completed_at", "is", null)
+        .order("id")
+        .range(from, to),
+    );
     for (const r of (prev ?? []) as unknown as SetRow[]) {
       if (!r.weight || !r.reps || r.set_type === "warmup" || !r.session) continue;
       if (r.session.performed_at >= session.performed_at) continue;
@@ -104,11 +109,15 @@ export default async function WorkoutDonePage({
     }));
 
   // Dag-streak (aaneengesloten trainingsdagen, eindigend vandaag/gisteren).
-  const { data: dates } = await supabase
-    .from("workout_sessions")
-    .select("performed_at")
-    .eq("user_id", user?.id ?? "")
-    .not("completed_at", "is", null);
+  const dates = await allPages((from, to) =>
+    supabase
+      .from("workout_sessions")
+      .select("performed_at")
+      .eq("user_id", user?.id ?? "")
+      .not("completed_at", "is", null)
+      .order("id")
+      .range(from, to),
+  );
   const streak = trainingStreak(
     new Set((dates ?? []).map((d) => gymDay(d.performed_at))),
     gymDay(new Date()),
@@ -138,7 +147,10 @@ export default async function WorkoutDonePage({
               value: minutes != null ? `${minutes} ${t("done.min")}` : "—",
             },
             { label: t("done.sets"), value: setCount },
-            { label: t("done.volume"), value: `${Math.round(volume).toLocaleString()} ${unit}` },
+            {
+              label: lang === "en" ? "Total volume" : "Totaalvolume",
+              value: `${Math.round(volume).toLocaleString()} ${unit}`,
+            },
           ].map((s) => (
             <div key={s.label} className="card p-2 sm:p-4">
               <p className="text-base sm:text-xl font-bold tabular-nums">{s.value}</p>
@@ -147,6 +159,13 @@ export default async function WorkoutDonePage({
           ))}
         </div>
 
+        <p className="mt-3 text-sm text-muted">
+          {lang === "en" ? "Working volume" : "Werkvolume"} ·{" "}
+          {volumeOf((thisSets ?? []).filter((s) => s.set_type !== "warmup")).toLocaleString(
+            lang === "en" ? "en-GB" : "nl-BE",
+          )}{" "}
+          {unit}
+        </p>
         {prs.length > 0 && (
           <div className="mt-6 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-5 text-left shadow-[0_8px_30px_-8px_rgb(245_158_11_/_0.35)]">
             <h2 className="mb-3 text-center font-semibold text-amber-300">

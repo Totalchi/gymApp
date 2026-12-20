@@ -1,3 +1,4 @@
+import { gymDay } from "@/lib/training";
 import Image from "next/image";
 import { createClient } from "@/lib/supabase/server";
 import { Header } from "@/components/Header";
@@ -49,7 +50,7 @@ export default async function BodyPage() {
       value: m.weight!,
     }));
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = gymDay(new Date());
 
   return (
     <>
@@ -66,10 +67,7 @@ export default async function BodyPage() {
         )}
 
         {/* Nieuwe meting */}
-        <form
-          action={addBodyMetric}
-          className="mb-6 card-flat p-5"
-        >
+        <form action={addBodyMetric} className="mb-6 card-flat p-5">
           <h2 className="mb-3 font-semibold">{t("body.newMeasurement")}</h2>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <Field label={t("body.date")} name="measured_at" type="date" defaultValue={today} />
@@ -80,10 +78,7 @@ export default async function BodyPage() {
             <Field label={t("body.arms")} name="arms" type="number" step="0.1" />
             <Field label={t("body.thighs")} name="thighs" type="number" step="0.1" />
           </div>
-          <button
-            type="submit"
-            className="mt-4 btn-primary"
-          >
+          <button type="submit" className="mt-4 btn-primary">
             {t("common.save")}
           </button>
         </form>
@@ -140,10 +135,7 @@ export default async function BodyPage() {
 
         {/* Progressiefoto's */}
         <h2 className="mb-2 mt-8 font-semibold">{t("photos.title")}</h2>
-        <form
-          action={uploadProgressPhoto}
-          className="mb-4 card-flat p-5"
-        >
+        <form action={uploadProgressPhoto} className="mb-4 card-flat p-5">
           <div className="flex flex-wrap items-end gap-3">
             <label className="block">
               <span className="mb-1 block text-xs text-muted">{t("body.date")}</span>
@@ -169,9 +161,7 @@ export default async function BodyPage() {
             <input type="checkbox" name="shared_with_coach" className="h-4 w-4 accent-primary" />
             {t("photos.shareCoach")}
           </label>
-          <button className="mt-3 block btn-primary">
-            {t("photos.upload")}
-          </button>
+          <button className="mt-3 block btn-primary">{t("photos.upload")}</button>
         </form>
 
         {photos.length === 0 ? (
@@ -196,7 +186,11 @@ export default async function BodyPage() {
                   <div className="mt-1.5 flex items-center justify-between gap-2">
                     <form action={togglePhotoShared}>
                       <input type="hidden" name="id" value={p.id} />
-                      <input type="hidden" name="shared" value={p.shared_with_coach ? "false" : "true"} />
+                      <input
+                        type="hidden"
+                        name="shared"
+                        value={p.shared_with_coach ? "false" : "true"}
+                      />
                       <button
                         className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
                           p.shared_with_coach

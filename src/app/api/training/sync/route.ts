@@ -1,7 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { validJob, type Job } from "@/lib/offlineTraining";
 import { recordPRs } from "@/lib/workoutRecords";
-import { computeRir } from "@/lib/rir";
 import { revalidatePath } from "next/cache";
 
 export async function GET() {
@@ -31,11 +30,7 @@ export async function POST(request: Request) {
   const rows = job.sets.map((s) => ({
     ...s,
     session_id: job.sessionId,
-    rir:
-      s.rir ??
-      (s.weight && s.reps && s.one_rep_max
-        ? (computeRir({ weight: s.weight, reps: s.reps, oneRepMax: s.one_rep_max })?.rir ?? null)
-        : null),
+    rir: s.rir ?? null,
   }));
   const { data, error } = await supabase.rpc("finish_training_once", {
     p_session: job.sessionId,

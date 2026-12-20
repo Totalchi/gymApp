@@ -16,30 +16,30 @@ export async function updateProfile(formData: FormData) {
 
   const displayName = String(formData.get("display_name") ?? "").trim() || null;
   const bio = String(formData.get("bio") ?? "").trim() || null;
-  const weightUnit =
-    String(formData.get("weight_unit") ?? "kg") === "lb" ? "lb" : "kg";
+  const weightUnit = String(formData.get("weight_unit") ?? "kg") === "lb" ? "lb" : "kg";
 
-  await supabase
-    .from("profiles")
-    .upsert({ id: user.id, display_name: displayName, weight_unit: weightUnit, bio });
-
-  // Gebruikersnaam apart (uniek): fouten negeren zodat de rest wel opslaat.
-  const usernameRaw = String(formData.get("username") ?? "")
+  const username = String(formData.get("username") ?? "")
     .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9_.]/g, "");
-  if (formData.has("username")) {
-    await supabase
-      .from("profiles")
-      .update({ username: usernameRaw || null })
-      .eq("id", user.id);
-  }
-
+    .toLowerCase();
+  if (!/^[a-z0-9_.-]*$/.test(username)) return "invalid";
+  const { error } = await supabase
+    .from("profiles")
+    .update({
+      display_name: displayName,
+      weight_unit: weightUnit,
+      bio,
+      username: username || null,
+    })
+    .eq("id", user.id)
+    .select("id")
+    .single();
+  if (error) return error.code === "23505" ? "taken" : "failed";
   // Cookie zodat de layout het snel kan lezen (zonder DB).
   const store = await cookies();
   store.set("unit", weightUnit, { path: "/", maxAge: YEAR });
 
   revalidatePath("/", "layout");
+  return "ok";
 }
 
 export async function setLanguage(formData: FormData) {

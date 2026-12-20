@@ -5,6 +5,7 @@ export const DEFAULT_LANG: Lang = "nl";
 type Dict = Record<string, string>;
 
 const nl: Dict = {
+  "plate.pairs": "Beschikbare paren per gewicht",
   "plate.available": "Beschikbare schijven",
   "plate.lower": "Je doel is niet exact haalbaar. Dit is het hoogste gewicht onder je doel.",
   "plate.apply": "Vul deze set in met",
@@ -50,7 +51,8 @@ const nl: Dict = {
   "log.check": "Set afvinken",
   "log.copy": "Neem vorige waarden over",
   "log.type": "Wissel tussen opwarming, normaal, drop en failure",
-  "log.invalid": "Vul een heel aantal herhalingen in vanaf 1. Gewicht en RIR mogen niet negatief zijn.",
+  "log.invalid":
+    "Vul een heel aantal herhalingen in vanaf 1. Gewicht en RIR mogen niet negatief zijn.",
   "log.failed": "Opslaan mislukt. Controleer je verbinding en probeer opnieuw.",
   "log.none": "Vink minstens één uitgevoerde set aan om af te ronden.",
   "log.partial": "Alleen afgevinkte sets worden bewaard. Ga terug als je nog sets wilt aanvinken.",
@@ -106,7 +108,8 @@ const nl: Dict = {
   "auth.roleLabel": "Ik gebruik GymApp als",
   "auth.roleAthlete": "Atleet",
   "auth.roleCoach": "Trainer / coach",
-  "auth.roleHint": "Kies je voor trainer? Dan kun je cliënten koppelen en schema's doorsturen. Je kunt altijd zelf ook trainen.",
+  "auth.roleHint":
+    "Kies je voor trainer? Dan kun je cliënten koppelen en schema's doorsturen. Je kunt altijd zelf ook trainen.",
   "auth.email": "E-mailadres",
   "auth.password": "Wachtwoord",
   "auth.login": "Inloggen",
@@ -146,7 +149,8 @@ const nl: Dict = {
   "dash.create": "Aanmaken",
   "dash.folderPh": "Mapnaam (bijv. 'Bulk 2026')",
   "dash.addFolder": "Map aanmaken",
-  "dash.foldersHint": "Mappen groeperen je schema's — handig als je er veel hebt (bv. Bulk, Cut, Thuis).",
+  "dash.foldersHint":
+    "Mappen groeperen je schema's — handig als je er veel hebt (bv. Bulk, Cut, Thuis).",
   "dash.empty": "Nog geen schema's. Maak je eerste schema aan met de knop hierboven!",
   "onb.title": "Welkom! Laten we starten",
   "onb.sub": "In 3 stappen aan de slag:",
@@ -170,8 +174,7 @@ const nl: Dict = {
   "dash.totalVolume": "Totaal volume",
   // routine builder
   "routine.backToSchemas": "← Terug naar schema's",
-  "routine.tipReorder":
-    "Tip: sleep met het handvat om dagen en oefeningen te herordenen.",
+  "routine.tipReorder": "Tip: sleep met het handvat om dagen en oefeningen te herordenen.",
   "routine.addDay": "+ Dag toevoegen",
   "routine.newDay": "Nieuwe dag",
   "routine.dayNamePh": "Naam van de dag",
@@ -195,7 +198,8 @@ const nl: Dict = {
   "routine.unilateralOn": "Per zijde ✓",
   "routine.unilateralHint": "Markeer als per arm/been: het gewicht geldt per zijde",
   "routine.warmup": "Warmup",
-  "routine.warmupHint": "Tik om geplande warmup-sets toe te voegen (0-3); ze staan klaar bij het starten van de workout",
+  "routine.warmupHint":
+    "Tik om geplande warmup-sets toe te voegen (0-3); ze staan klaar bij het starten van de workout",
   "wk.perSide": "per zijde",
   "notif.title": "Notificaties",
   "notif.empty": "Nog geen notificaties.",
@@ -218,8 +222,7 @@ const nl: Dict = {
   "ex.add": "Toevoegen",
   "ex.addAnother": "+ Nog een",
   "ex.title": "Oefeningen",
-  "ex.subtitle":
-    "Zoek op naam of filter op spiergroep en materiaal.",
+  "ex.subtitle": "Zoek op naam of filter op spiergroep en materiaal.",
   "ex.own": "Eigen",
   "ex.makeCustom": "+ Eigen oefening maken",
   "ex.customTitle": "Eigen oefening",
@@ -243,8 +246,7 @@ const nl: Dict = {
   "exd.recReps": "Meeste reps",
   "exd.recSessionVol": "Beste sessie-volume",
   "exd.strength": "Krachtniveau",
-  "exd.strengthHint":
-    "× lichaamsgewicht · gebaseerd op je geschat 1RM en je recentste gewicht.",
+  "exd.strengthHint": "× lichaamsgewicht · gebaseerd op je geschat 1RM en je recentste gewicht.",
   "exd.setRecords": "Set-records (zwaarste per reps)",
   "exd.reps": "reps",
   "exd.e1rmOverTime": "Geschat 1RM over tijd",
@@ -254,8 +256,7 @@ const nl: Dict = {
   "exd.volume": "volume",
   // workout
   "wk.title": "Workout loggen",
-  "wk.subtitle":
-    "Vink je sets af, RIR wordt automatisch berekend, en de rusttimer start vanzelf.",
+  "wk.subtitle": "Vink je sets af, RIR wordt automatisch berekend, en de rusttimer start vanzelf.",
   "wk.set": "Set",
   "wk.previous": "Vorige",
   "wk.reps": "Reps",
@@ -336,8 +337,7 @@ const nl: Dict = {
   "hist.title": "Geschiedenis",
   "hist.progress": "Voortgang",
   "hist.inProgress": "Niet afgerond",
-  "hist.empty":
-    "Nog geen workouts gelogd. Start er één vanaf een dag in je schema!",
+  "hist.empty": "Nog geen workouts gelogd. Start er één vanaf een dag in je schema!",
   "hist.sets": "sets",
   "hist.volume": "volume",
   "hist.min": "min",
@@ -360,10 +360,8 @@ const nl: Dict = {
   "range.1y": "1 jaar",
   "range.all": "Alles",
   "prog.title": "Voortgang",
-  "prog.subtitle":
-    "Geschat 1RM per oefening over tijd, berekend uit je gelogde sets.",
-  "prog.empty":
-    "Log een werkset met gewicht om hier je eerste meting te zien.",
+  "prog.subtitle": "Geschat 1RM per oefening over tijd, berekend uit je gelogde sets.",
+  "prog.empty": "Log een werkset met gewicht om hier je eerste meting te zien.",
   // body
   "body.title": "Lichaam",
   "body.subtitle": "Houd je gewicht en lichaamsmaten bij en zie je voortgang.",
@@ -398,7 +396,7 @@ const nl: Dict = {
   "set.name": "Naam",
   "set.namePh": "Je naam",
   "set.unit": "Gewichtseenheid",
-  "set.unitHint": "Bepaalt het label bij gewichten in de hele app.",
+  "set.unitHint": "Alleen de weergave verandert. Eerdere gewichten worden niet omgerekend.",
   "set.language": "Taal",
   "set.languageHint": "Stelt de taal van de hele app in.",
   "set.more": "Meer",
@@ -502,7 +500,8 @@ const nl: Dict = {
   "photos.empty": "Nog geen foto's. Voeg je eerste progressiefoto toe!",
   "coach.assignedRoutines": "Toegewezen schema's",
   "coach.editRoutine": "Bewerken",
-  "coach.assignedHint": "Pas een toegewezen schema aan (bv. een oefening vervangen). De cliënt ziet de wijziging meteen.",
+  "coach.assignedHint":
+    "Pas een toegewezen schema aan (bv. een oefening vervangen). De cliënt ziet de wijziging meteen.",
   "coach.theClient": "de cliënt",
   "coach.editingFor": "Je bewerkt het schema van",
   "coach.editingHint": "wijzigingen zijn meteen zichtbaar voor de cliënt.",
@@ -511,6 +510,7 @@ const nl: Dict = {
 };
 
 const en: Dict = {
+  "plate.pairs": "Available pairs by weight",
   "plate.available": "Available plates",
   "plate.lower": "The target cannot be loaded exactly. This is the closest lighter weight.",
   "plate.apply": "Set weight to",
@@ -609,7 +609,8 @@ const en: Dict = {
   "auth.roleLabel": "I use GymApp as",
   "auth.roleAthlete": "Athlete",
   "auth.roleCoach": "Trainer / coach",
-  "auth.roleHint": "Pick trainer to link clients and send routines. You can always train yourself too.",
+  "auth.roleHint":
+    "Pick trainer to link clients and send routines. You can always train yourself too.",
   "auth.email": "Email",
   "auth.password": "Password",
   "auth.login": "Log in",
@@ -648,7 +649,8 @@ const en: Dict = {
   "dash.create": "Create",
   "dash.folderPh": "Folder name (e.g. 'Bulk 2026')",
   "dash.addFolder": "Create folder",
-  "dash.foldersHint": "Folders group your routines — handy when you have many (e.g. Bulk, Cut, Home).",
+  "dash.foldersHint":
+    "Folders group your routines — handy when you have many (e.g. Bulk, Cut, Home).",
   "dash.empty": "No routines yet. Create your first one with the button above!",
   "onb.title": "Welcome! Let's get started",
   "onb.sub": "Get going in 3 steps:",
@@ -695,7 +697,8 @@ const en: Dict = {
   "routine.unilateralOn": "Per side ✓",
   "routine.unilateralHint": "Mark as per arm/leg: the weight is per side",
   "routine.warmup": "Warmup",
-  "routine.warmupHint": "Tap to add planned warmup sets (0-3); they're ready when you start the workout",
+  "routine.warmupHint":
+    "Tap to add planned warmup sets (0-3); they're ready when you start the workout",
   "wk.perSide": "per side",
   "notif.title": "Notifications",
   "notif.empty": "No notifications yet.",
@@ -741,8 +744,7 @@ const en: Dict = {
   "exd.recReps": "Most reps",
   "exd.recSessionVol": "Best session volume",
   "exd.strength": "Strength level",
-  "exd.strengthHint":
-    "× bodyweight · based on your estimated 1RM and latest bodyweight.",
+  "exd.strengthHint": "× bodyweight · based on your estimated 1RM and latest bodyweight.",
   "exd.setRecords": "Set records (heaviest per reps)",
   "exd.reps": "reps",
   "exd.e1rmOverTime": "Estimated 1RM over time",
@@ -852,10 +854,8 @@ const en: Dict = {
   "range.1y": "1 year",
   "range.all": "All",
   "prog.title": "Progress",
-  "prog.subtitle":
-    "Estimated 1RM per exercise over time, calculated from your logged sets.",
-  "prog.empty":
-    "Log a weighted working set to see your first entry.",
+  "prog.subtitle": "Estimated 1RM per exercise over time, calculated from your logged sets.",
+  "prog.empty": "Log a weighted working set to see your first entry.",
   "body.title": "Body",
   "body.subtitle": "Track your weight and body measurements and see your progress.",
   "body.weightChart": "Weight",
@@ -887,7 +887,7 @@ const en: Dict = {
   "set.name": "Name",
   "set.namePh": "Your name",
   "set.unit": "Weight unit",
-  "set.unitHint": "Sets the label next to weights across the app.",
+  "set.unitHint": "Changing labels does not convert your existing weights.",
   "set.language": "Language",
   "set.languageHint": "Sets the language of the whole app.",
   "set.more": "More",
@@ -991,7 +991,8 @@ const en: Dict = {
   "photos.empty": "No photos yet. Add your first progress photo!",
   "coach.assignedRoutines": "Assigned routines",
   "coach.editRoutine": "Edit",
-  "coach.assignedHint": "Edit an assigned routine (e.g. swap an exercise). The client sees the change instantly.",
+  "coach.assignedHint":
+    "Edit an assigned routine (e.g. swap an exercise). The client sees the change instantly.",
   "coach.theClient": "the client",
   "coach.editingFor": "You're editing the routine of",
   "coach.editingHint": "changes are instantly visible to the client.",

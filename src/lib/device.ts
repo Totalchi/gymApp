@@ -110,6 +110,7 @@ export function remember(item: Opening) {
 export function forget(user: string, id: string) {
   localStorage.removeItem("gym-active-" + user + ":" + id);
   localStorage.removeItem("gymapp-rest-" + id);
+  localStorage.removeItem("gym-pause:" + user + ":" + id);
   for (const key of ["draft", "start"]) localStorage.removeItem("gymapp-workout-" + key + "-" + id);
 }
 export type Queued = Job & { problem?: number };

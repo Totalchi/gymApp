@@ -8,11 +8,12 @@ export interface PlateResult {
 
 // Find the fewest plates at the heaviest achievable total no higher than
 // the request. Greedy selection fails with e.g. only 20s and 15s available.
-// The UI supplies plate sizes in quarter units, with unlimited pairs.
+// The UI supplies plate sizes in quarter units, and optional limits on the available pairs.
 export function calcPlates(
   total: number,
   bar = 20,
   plates: number[] = DEFAULT_PLATES,
+  limits: Record<number, number> = {},
 ): PlateResult {
   if (!Number.isFinite(total) || total > 10000 || !Number.isFinite(bar) || bar < 0 || total < bar)
     return { perSide: [], leftover: 0, achievable: bar };
@@ -21,24 +22,33 @@ export function calcPlates(
     .sort((a, b) => b - a);
   const target = Math.floor((total - bar) * 2);
   const count = new Array<number>(target + 1).fill(Infinity);
-  const take = new Array<number>(target + 1).fill(0);
+  type PickNode = { plate: number; n: number; prev?: PickNode };
+  const take = new Array<PickNode | undefined>(target + 1);
   count[0] = 0;
-  for (let n = 1; n <= target; n++) {
-    for (const plate of choices) {
-      const remaining = n - plate * 4;
-      if (remaining >= 0 && count[remaining] + 1 < count[n]) {
-        count[n] = count[remaining] + 1;
-        take[n] = plate;
+  // Split each inventory into binary bundles and use each bundle at most once.
+  for (const plate of choices) {
+    const capacity = Math.floor(target / (plate * 4));
+    let left = Math.min(capacity, Math.max(0, Math.floor(limits[plate] ?? capacity)));
+    for (let k = 1; left > 0; k *= 2) {
+      const n = Math.min(left, k),
+        cost = n * plate * 4;
+      for (let i = target; i >= cost; i--) {
+        if (count[i - cost] + n < count[i]) {
+          count[i] = count[i - cost] + n;
+          take[i] = { plate, n, prev: take[i - cost] };
+        }
       }
+      left -= n;
     }
   }
   let best = target;
   while (best > 0 && !take[best]) best--;
   const used = new Map<number, number>();
-  for (let n = best; n > 0; n -= take[n] * 4) used.set(take[n], (used.get(take[n]) ?? 0) + 1);
+  for (let pick = take[best]; pick; pick = pick.prev)
+    used.set(pick.plate, (used.get(pick.plate) ?? 0) + pick.n);
   const achievable = bar + best / 2;
   return {
-    perSide: [...used].map(([plate, count]) => ({ plate, count })),
+    perSide: [...used].sort((a, b) => b[0] - a[0]).map(([plate, count]) => ({ plate, count })),
     leftover: (total - achievable) / 2,
     achievable,
   };

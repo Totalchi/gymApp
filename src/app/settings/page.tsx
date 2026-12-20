@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { Header } from "@/components/Header";
-import { updateProfile } from "@/app/settings/actions";
+import { SaveProfile } from "@/components/SaveProfile";
 import { getT } from "@/lib/serverLang";
 
 export default async function SettingsPage() {
@@ -24,14 +24,9 @@ export default async function SettingsPage() {
       <main className="mx-auto max-w-lg px-4 py-8">
         <h1 className="mb-6 text-3xl font-bold">{t("set.title")}</h1>
 
-        <form
-          action={updateProfile}
-          className="space-y-5 card-flat p-5"
-        >
+        <SaveProfile unit={unit}>
           <label className="block">
-            <span className="mb-1.5 block text-sm font-medium text-muted">
-              {t("set.name")}
-            </span>
+            <span className="mb-1.5 block text-sm font-medium text-muted">{t("set.name")}</span>
             <input
               name="display_name"
               defaultValue={profile?.display_name ?? ""}
@@ -41,9 +36,7 @@ export default async function SettingsPage() {
           </label>
 
           <label className="block">
-            <span className="mb-1.5 block text-sm font-medium text-muted">
-              {t("set.username")}
-            </span>
+            <span className="mb-1.5 block text-sm font-medium text-muted">{t("set.username")}</span>
             <input
               name="username"
               defaultValue={profile?.username ?? ""}
@@ -53,9 +46,7 @@ export default async function SettingsPage() {
           </label>
 
           <label className="block">
-            <span className="mb-1.5 block text-sm font-medium text-muted">
-              {t("set.bio")}
-            </span>
+            <span className="mb-1.5 block text-sm font-medium text-muted">{t("set.bio")}</span>
             <textarea
               name="bio"
               defaultValue={profile?.bio ?? ""}
@@ -66,9 +57,7 @@ export default async function SettingsPage() {
           </label>
 
           <div>
-            <span className="mb-1.5 block text-sm font-medium text-muted">
-              {t("set.unit")}
-            </span>
+            <span className="mb-1.5 block text-sm font-medium text-muted">{t("set.unit")}</span>
             <div className="flex gap-2">
               {(["kg", "lb"] as const).map((u) => (
                 <label
@@ -89,13 +78,10 @@ export default async function SettingsPage() {
             <p className="mt-1.5 text-xs text-faint">{t("set.unitHint")}</p>
           </div>
 
-          <button
-            type="submit"
-            className="btn-primary"
-          >
+          <button type="submit" className="btn-primary">
             {t("common.save")}
           </button>
-        </form>
+        </SaveProfile>
 
         <p className="mt-4 text-xs text-faint">{t("set.langInHeader")}</p>
       </main>

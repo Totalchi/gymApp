@@ -1,7 +1,3 @@
-// Dubbele progressie op basis van reps (geen RIR vereist).
-// Bepaalt of je op een oefening zwaarder mag t.o.v. je vorige sessie:
-// haalde je de bovenkant van je rep-bereik op al je werksets, dan +één stap.
-
 export interface PrevWorkingSet {
   weight: number | null;
   reps: number | null;
@@ -20,38 +16,25 @@ export interface ProgressionSuggestion {
   delta: number;
 }
 
-function roundToHalf(n: number): number {
-  return Math.round(n * 2) / 2;
-}
-
-/**
- * Suggereert het volgende werkgewicht op basis van je vorige werksets en het
- * doel-rep-bereik uit het schema.
- *
- * Regel: haalde je op je zwaarste werkgewicht de BOVENKANT van het rep-bereik
- * op al je werksets, dan +één stap. Anders: zelfde gewicht aanhouden (eerst
- * reps opbouwen). Geen RIR nodig — werkt op reps + gewicht die je toch logt.
- */
+// Flat sets require the full plan at one weight. Top-set mode checks only
+// the heaviest efforts. Never round a user-selected quarter step to a half.
 export function suggestProgression(
   prev: PrevWorkingSet[],
   target: ProgressionTarget,
   step = 2.5,
+  mode: "all" | "top" = "all",
+  planned = 1,
 ): ProgressionSuggestion | null {
   const working = prev.filter(
     (s): s is { weight: number; reps: number } =>
-      s.weight != null && s.weight > 0 && s.reps != null,
+      s.weight != null && s.weight > 0 && s.reps != null && s.reps > 0,
   );
-  if (working.length === 0) return null;
-
-  const topWeight = Math.max(...working.map((s) => s.weight));
-  const setsAtTop = working.filter((s) => Math.abs(s.weight - topWeight) < 0.01);
-  const minReps = Math.min(...setsAtTop.map((s) => s.reps));
-
-  const repHigh = target.repHigh ?? target.repLow;
-
-  if (repHigh != null && minReps >= repHigh) {
-    const weight = roundToHalf(topWeight + step);
-    return { kind: "up", weight, delta: roundToHalf(weight - topWeight) };
-  }
-  return { kind: "hold", weight: topWeight, delta: 0 };
+  if (!working.length || !(step > 0) || !Number.isFinite(step)) return null;
+  const weight = Math.max(...working.map((s) => s.weight));
+  const reps = target.repHigh ?? target.repLow;
+  const selected = mode === "top" ? working.filter((s) => s.weight === weight) : working;
+  const met = mode === "top" || (working.length === prev.length && working.length >= planned);
+  if (met && reps && selected.every((s) => s.weight === weight && s.reps >= reps))
+    return { kind: "up", weight: Math.round((weight + step) * 1000) / 1000, delta: step };
+  return { kind: "hold", weight, delta: 0 };
 }

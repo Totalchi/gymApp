@@ -1,0 +1,196 @@
+const { chromium } = require("playwright");
+const assert = require("node:assert/strict");
+(async () => {
+  const url = "http://127.0.0.1:3111";
+  const browser = await chromium.launch({
+    executablePath: process.env.GYM_CHROMIUM_PATH,
+    args: ["--no-sandbox"],
+  });
+  try {
+    const ctx = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      serviceWorkers: "allow",
+      locale: "nl-BE",
+    });
+    let page = await ctx.newPage();
+    const errors = [];
+    page.setDefaultTimeout(12000);
+    await fetch("http://127.0.0.1:55321/reset-test");
+
+    const session = {
+      access_token: "local-test-only",
+      refresh_token: "fixture",
+      expires_at: Math.floor(Date.now() / 1000) + 3600,
+      user: { id: "test-user", role: "authenticated" },
+    };
+    await ctx.addCookies([
+      {
+        name: "sb-127-auth-token",
+        value: "base64-" + Buffer.from(JSON.stringify(session)).toString("base64url"),
+        url,
+      },
+    ]);
+    const observe = () => {
+      page.on("pageerror", (e) => errors.push(e.message));
+    };
+    observe();
+    const get = () => fetch("http://127.0.0.1:55321/synced").then((r) => r.json());
+    const until = async (n) => {
+      for (let i = 0; i < 80; i++) {
+        if ((await get()).length === n) return;
+        await page.waitForTimeout(140);
+      }
+      throw Error("sync timed out");
+    };
+    const finish = async () => {
+      await page.getByText("Afronden", { exact: true }).click();
+      await page.locator("dialog").getByRole("button", { name: "Opslaan" }).click();
+      await page.getByText("Op dit toestel bewaard", { exact: true }).waitFor();
+    };
+    const cold = async (path = "/dashboard") => {
+      await page.close();
+      page = await ctx.newPage();
+      page.setDefaultTimeout(9000);
+      observe();
+      await page.goto(url + path, { waitUntil: "domcontentloaded" });
+      await page.waitForTimeout(700);
+      console.log("COLD", page.url(), (await page.innerText("body")).slice(0, 225));
+    };
+    await page.goto(url + "/dashboard", { waitUntil: "networkidle" });
+    console.log(
+      await page.evaluate(async () => [
+        document.cookie.includes("gym-owner="),
+        Boolean(navigator.serviceWorker.controller),
+        await caches.keys(),
+        document.body.innerText.slice(0, 130),
+      ]),
+    );
+    await page.getByText("Klaar voor offline trainen").waitFor();
+    const assets = await page.evaluate(async () => {
+      let keys = await caches.keys();
+      return (
+        await Promise.all(
+          keys.map(async (k) =>
+            (await (await caches.open(k)).keys()).map((q) => new URL(q.url).pathname),
+          ),
+        )
+      ).flat();
+    });
+    assert.ok(
+      !assets.some(
+        (a) => a.includes("/api/") || a.includes("/dashboard") || a.startsWith("/workout/"),
+      ),
+    );
+    console.log("No private pages in cache", assets.length);
+    await ctx.setOffline(true);
+    await cold();
+
+    await page
+      .getByRole("button", { name: /Push .*Borst/ })
+      .first()
+      .click();
+    await page.locator("#lift-0").waitFor();
+    assert.equal(await page.locator("#weight-0-0").inputValue(), "80");
+    await page.locator("#reps-0-0").fill("11");
+    await page.locator('[aria-label="Set afvinken 1"]').first().click();
+    await page.locator(".rest-strip").waitFor();
+    await page.locator("textarea").fill("mid offline test");
+    await page.waitForTimeout(250);
+    await cold();
+    await page.getByText("Hervatten").first().click();
+    await page.locator(".rest-strip").waitFor();
+    assert.match(await page.locator("#entry-0-0").innerText(), /80 kg × 11/);
+
+    await finish();
+
+    await page.getByText("Bekijk sets of maak een back-up").click();
+    await page.getByText("mid offline test").waitFor();
+    const download = page.waitForEvent("download");
+    await page.getByText("Back-up opslaan").click();
+    const buffer = await require("node:fs/promises").readFile(await (await download).path());
+    const data = JSON.parse(buffer);
+    assert.equal(data.job.sets[0].reps, 11);
+    const upload = async (content) =>
+      page
+        .locator('input[type="file"]')
+        .setInputFiles({ name: "training.json", mimeType: "application/json", buffer: content });
+    await upload(buffer);
+    await page.getByText("Deze training staat al op dit toestel.").waitFor();
+    await upload(
+      Buffer.from(JSON.stringify({ ...data, job: { ...data.job, owner: "other-user" } })),
+    );
+    await page.getByText(/Herstellen mislukt/).waitFor();
+    console.log("Offline plan, timer, notes, resume and finish verified");
+    await page.getByText("Vrije training starten").click();
+    await page.getByText("+ Oefening toevoegen", { exact: true }).first().click();
+    await page.locator('[type="search"]').fill("bankdrukken");
+    await page.locator('[role="dialog"]').getByText("Barbell Bench Press", { exact: true }).click();
+    await page.locator("#weight-0-0").waitFor();
+    await page.locator("#weight-0-0").fill("90");
+    await page.locator("#reps-0-0").fill("7");
+    await page.locator('[aria-label="Set afvinken 1"]').first().click();
+    await finish();
+    await cold();
+    assert.deepEqual(await get(), []);
+    const cookies = await ctx.cookies();
+    await ctx.clearCookies();
+    await cold("/offline");
+    assert.doesNotMatch(await page.innerText("body"), /Barbell|Borst|630|880/);
+    const alt = { ...session, user: { id: "other-user", role: "authenticated" } };
+    await ctx.addCookies([
+      {
+        name: "sb-127-auth-token",
+        value: "base64-" + Buffer.from(JSON.stringify(alt)).toString("base64url"),
+        url,
+      },
+    ]);
+    await cold("/offline");
+    assert.doesNotMatch(await page.innerText("body"), /Barbell|Borst|630|880/);
+    await ctx.clearCookies();
+    await ctx.addCookies(cookies);
+    await cold();
+    console.log("Account isolation and logout ok");
+    await ctx.setOffline(false);
+    await until(2);
+    await page.getByText("Training gesynchroniseerd").waitFor();
+    const jobs = await get();
+    assert.equal(jobs.find((j) => j.p_day === "push").p_notes, "mid offline test");
+    assert.equal(jobs.find((j) => !j.p_day).p_sets[0].weight, 90);
+    assert.notEqual(jobs[0].p_session, jobs[1].p_session);
+    // Restore the exported file once the original has reached the server.
+    page.once("dialog", (dialog) => dialog.accept());
+    await upload(buffer);
+    await page.getByText("Teruggezet in de wachtrij.").waitFor();
+    await page.getByText("Op dit toestel bewaard", { exact: true }).waitFor({ state: "hidden" });
+    assert.equal((await get()).length, 2);
+    console.log("Backup, wrong account, duplicate and replay passed");
+    console.log(
+      "Two sessions auto-synced after cold start",
+      jobs.map((j) => j.p_session),
+    );
+    await fetch("http://127.0.0.1:55321/reset-test");
+    await page.goto(url + "/workout/live", { waitUntil: "networkidle" });
+    await page.locator("#reps-0-0").fill("13");
+    await page.locator('[aria-label="Set afvinken 1"]').first().click();
+    await page.waitForTimeout(2100);
+    await ctx.setOffline(true);
+    await page.locator("textarea").fill("was online");
+    await page.waitForTimeout(250);
+    await cold("/workout/live");
+    await page.locator("#entry-0-0").waitFor();
+    assert.match(await page.locator("#entry-0-0").innerText(), /80 kg × 13/);
+    await finish();
+    await ctx.setOffline(false);
+    await until(3);
+    const last = (await get()).find((j) => j.p_session === "live");
+    assert.equal(last.p_notes, "was online");
+    assert.equal(last.p_new, false);
+    console.log("Online to offline to online with same session id passed");
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+})().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

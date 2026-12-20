@@ -532,3 +532,12 @@ main h1 {
   stroke-width:1.75;
 }
 .body-part:focus-visible .muscle-edge {stroke:var(--c-warning);stroke-width:3}
+
+.lift-tools-toggle{display:flex;width:100%;align-items:center;gap:.55rem;min-height:44px;padding:.5rem .85rem;font-size:.81rem;color:var(--c-primary);border-bottom:1px solid var(--c-line)}
+.logger button:focus-visible,.logger select:focus-visible{outline:2px solid currentColor;outline-offset:-3px}
+.logger header > button,.logger header button[title],.logger .rest-strip button{min-height:44px;min-width:44px}
+.logger .lift-focus .set-values input{font-size:clamp(1.25rem,6vw,1.8rem)}
+.logger .lift-focus .set-values button{min-height:56px}
+
+.rir-help {display:none}
+div:has(> .rir-field:focus-within) + .rir-help {display:block}

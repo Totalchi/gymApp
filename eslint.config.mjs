@@ -9,6 +9,7 @@ const compat = new FlatCompat({ baseDirectory: __dirname });
 
 const eslintConfig = [
   ...compat.extends("next/core-web-vitals", "next/typescript"),
+  { files: ["tests/browser/*.cjs"], rules: { "@typescript-eslint/no-require-imports": "off" } },
   {
     rules: {
       "@typescript-eslint/no-unused-vars": [
@@ -18,13 +19,7 @@ const eslintConfig = [
     },
   },
   {
-    ignores: [
-      ".next/**",
-      "node_modules/**",
-      "next-env.d.ts",
-      "supabase/**",
-      "public/sw.js",
-    ],
+    ignores: [".next/**", "node_modules/**", "next-env.d.ts", "supabase/**", "public/sw.js"],
   },
 ];
 

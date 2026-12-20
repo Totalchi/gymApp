@@ -1,10 +1,10 @@
 "use server";
+import { allPages } from "@/lib/pages";
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { validPerformedSet } from "@/lib/training";
-import { computeRir } from "@/lib/rir";
 import { recordPRs } from "@/lib/workoutRecords";
 
 async function requireUser() {
@@ -63,7 +63,7 @@ export async function repeatWorkout(formData: FormData) {
     reps: s.reps,
     weight: s.weight,
     one_rep_max: s.one_rep_max,
-    rir: s.rir,
+    rir: null,
     set_type: s.set_type ?? "normal",
     completed: false,
     unilateral: (s as { unilateral?: boolean }).unilateral ?? false,
@@ -136,16 +136,20 @@ export async function startWorkout(formData: FormData) {
     // Server-side filteren op eigen, afgeronde sessies: RLS laat ook gedeelde
     // workouts van gevolgden door — die willen we hier niet én het scheelt
     // veel data over de lijn.
-    const { data: prev } = await supabase
-      .from("workout_sets")
-      .select(
-        "exercise_id, set_number, weight, reps, one_rep_max, set_type, session:workout_sessions!inner(user_id, performed_at, completed_at)",
-      )
-      .in("exercise_id", exerciseIds)
-      .eq("session.user_id", user.id)
-      .eq("completed", true)
-      .not("session.completed_at", "is", null)
-      .order("set_number");
+    const prev = await allPages((from, to) =>
+      supabase
+        .from("workout_sets")
+        .select(
+          "exercise_id, set_number, weight, reps, one_rep_max, set_type, session:workout_sessions!inner(user_id, performed_at, completed_at)",
+        )
+        .in("exercise_id", exerciseIds)
+        .eq("session.user_id", user.id)
+        .eq("completed", true)
+        .not("session.completed_at", "is", null)
+        .order("set_number")
+        .order("id")
+        .range(from, to),
+    );
     type PrevRow = {
       exercise_id: string;
       set_number: number;
@@ -214,16 +218,7 @@ export async function startWorkout(formData: FormData) {
       // alleen je werkelijke reps van vorige keer. Het doel toont als placeholder.
       const reps = prevSet?.reps ?? null;
       const oneRm = prevSet?.one_rep_max ?? pe.one_rep_max ?? null;
-      const rir =
-        pe.rir != null
-          ? pe.rir
-          : weight && reps && oneRm
-            ? (computeRir({
-                weight,
-                reps,
-                oneRepMax: oneRm,
-              })?.rir ?? null)
-            : null;
+      const rir = null;
       rows.push({
         session_id: session.id,
         exercise_id: pe.exercise_id,
@@ -281,11 +276,7 @@ async function persist(
     reps: s.reps,
     weight: s.weight,
     one_rep_max: s.one_rep_max,
-    rir:
-      s.rir ??
-      (finish && s.weight && s.reps && s.one_rep_max
-        ? (computeRir({ weight: s.weight, reps: s.reps, oneRepMax: s.one_rep_max })?.rir ?? null)
-        : null),
+    rir: s.rir ?? null,
     set_type: s.set_type ?? "normal",
     completed: s.completed ?? false,
     unilateral: s.unilateral ?? false,

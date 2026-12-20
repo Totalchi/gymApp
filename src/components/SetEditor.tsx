@@ -1,4 +1,5 @@
 "use client";
+import { computeRir } from "@/lib/rir";
 import { useState } from "react";
 import { Check, ChevronDown, Copy, Flame, Minus, Plus, Repeat2, Trash2, Undo2 } from "lucide-react";
 import { useLang, useT } from "./LangProvider";
@@ -88,6 +89,7 @@ export function StepField({
 export function SetEditor({
   rows,
   previous,
+  targetRir,
   target,
   gi,
   editing,
@@ -100,9 +102,11 @@ export function SetEditor({
   onRemove,
   onWarmup,
   onRepeat,
+  onCopy,
 }: {
   rows: SetRow[];
   previous: { weight: number | null; reps: number | null }[];
+  targetRir?: number | null;
   target: string | null;
   gi: number;
   editing: boolean;
@@ -115,6 +119,7 @@ export function SetEditor({
   onRemove: (si: number) => void;
   onWarmup: () => void;
   onRepeat: () => void;
+  onCopy: (si: number, field: "weight" | "both" | "reps") => void;
 }) {
   const en = useLang() === "en",
     t = useT(),
@@ -174,6 +179,14 @@ export function SetEditor({
   return (
     <div className="space-y-1 px-2 pb-2 pt-1.5 sm:p-3">
       {rows.map((row, si) => {
+        const estimate =
+          Number(row.oneRm) > 0
+            ? computeRir({
+                weight: Number(row.weight),
+                reps: Number(row.reps),
+                oneRepMax: Number(row.oneRm),
+              })?.rir
+            : null;
         const working = rows.slice(0, si).filter((x) => x.setType !== "warmup").length;
         const before = rows.slice(0, si).findLast((x) => x.setType === "normal" && x.completed);
         const prev = row.setType === "warmup" ? undefined : previous[working];
@@ -346,13 +359,51 @@ export function SetEditor({
                 ))}
               </div>
             )}
+            {row.setType === "normal" &&
+              rows.slice(si + 1).some((r) => !r.completed && r.setType === "normal") &&
+              (row.weight || row.reps) && (
+                <div className="mt-1 flex flex-wrap items-center justify-between gap-1 text-xs text-muted">
+                  <span className="inline-flex items-center gap-1">
+                    <Copy size={13} />
+                    {en ? "Next sets" : "Volgende sets"}
+                  </span>
+                  <div className="flex items-center">
+                    {(["weight", "reps", "both"] as const).map((field) => {
+                      const label =
+                        field === "both"
+                          ? en
+                            ? "Both"
+                            : "Beide"
+                          : field === "weight"
+                            ? unit
+                            : "Reps";
+                      return (
+                        <button
+                          type="button"
+                          key={field}
+                          disabled={
+                            (field !== "reps" && !row.weight) || (field !== "weight" && !row.reps)
+                          }
+                          className="min-h-11 min-w-11 rounded-lg px-2 font-semibold text-primary disabled:opacity-40 active:bg-primary/15"
+                          onClick={() => onCopy(si, field)}
+                          aria-label={
+                            (en ? "Copy to next sets · " : "Kopieer naar volgende sets · ") + label
+                          }
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             {invalid === si && (
               <p role="alert" className="mt-2 text-sm text-danger">
                 {t("log.invalid")}
               </p>
             )}
             <div className="mt-2 flex items-center gap-2">
-              <label className="flex h-11 shrink-0 items-center gap-1 rounded-xl border border-line bg-canvas px-2 text-xs text-muted">
+              <label className="rir-field flex h-11 shrink-0 items-center gap-1 rounded-xl border border-line bg-canvas px-2 text-xs text-muted">
                 RIR
                 <input
                   id={"rir-" + gi + "-" + si}
@@ -361,6 +412,7 @@ export function SetEditor({
                   min="0"
                   step="any"
                   aria-label="RIR"
+                  aria-describedby={"rir-help-" + gi + "-" + si}
                   title={en ? "Reps in reserve (optional)" : "Herhalingen in reserve (optioneel)"}
                   onFocus={(e) => e.currentTarget.select()}
                   value={row.rir}
@@ -390,6 +442,25 @@ export function SetEditor({
                 )}
               </button>
             </div>
+            <p
+              id={"rir-help-" + gi + "-" + si}
+              className="rir-help mt-2 text-xs leading-relaxed text-muted"
+            >
+              {en
+                ? "How many more reps could you have done? Enter your own estimate or leave blank."
+                : "Hoeveel herhalingen had je nog gekund? Vul je eigen inschatting in of laat leeg."}
+              {estimate != null && (
+                <strong>
+                  {" "}
+                  · {en ? "Calculated estimate" : "Berekende schatting"} {estimate}
+                </strong>
+              )}
+            </p>
+            {targetRir != null && row.setType === "normal" && (
+              <p className="pt-1 text-xs text-muted">
+                {en ? "Target" : "Doel"} · {targetRir} RIR
+              </p>
+            )}
           </div>
         );
       })}

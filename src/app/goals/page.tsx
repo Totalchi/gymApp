@@ -1,3 +1,4 @@
+import { allPages } from "@/lib/pages";
 import { createClient } from "@/lib/supabase/server";
 import { Header } from "@/components/Header";
 import { GoalForm } from "@/components/GoalForm";
@@ -14,10 +15,7 @@ export default async function GoalsPage() {
   } = await supabase.auth.getUser();
   const { t } = await getT();
 
-  const { data: goalsData } = await supabase
-    .from("goals")
-    .select("*")
-    .order("created_at");
+  const { data: goalsData } = await supabase.from("goals").select("*").order("created_at");
   const goals = (goalsData ?? []) as Goal[];
 
   // Huidig lichaamsgewicht.
@@ -31,9 +29,18 @@ export default async function GoalsPage() {
   const currentBw = bw?.weight ?? null;
 
   // Beste geschat 1RM per gelogde oefening.
-  const { data: setsData } = await supabase
-    .from("workout_sets")
-    .select("exercise_id, exercise_name, weight, reps, rir, set_type,session:workout_sessions!inner(user_id,completed_at)").eq("session.user_id",user?.id ?? "").eq("completed",true).not("session.completed_at","is",null);
+  const setsData = await allPages((from, to) =>
+    supabase
+      .from("workout_sets")
+      .select(
+        "exercise_id, exercise_name, weight, reps, rir, set_type,session:workout_sessions!inner(user_id,completed_at)",
+      )
+      .eq("session.user_id", user?.id ?? "")
+      .eq("completed", true)
+      .not("session.completed_at", "is", null)
+      .order("id")
+      .range(from, to),
+  );
   const best1rm: Record<string, number> = {};
   const nameById: Record<string, string> = {};
   for (const s of (setsData ?? []) as {
@@ -58,16 +65,12 @@ export default async function GoalsPage() {
     .filter((g) => g.kind === "lift" && g.exercise_id && !nameById[g.exercise_id])
     .map((g) => g.exercise_id as string);
   if (missingIds.length) {
-    const { data: ex } = await supabase
-      .from("exercises")
-      .select("id, name")
-      .in("id", missingIds);
+    const { data: ex } = await supabase.from("exercises").select("id, name").in("id", missingIds);
     for (const e of ex ?? []) nameById[e.id as string] = e.name as string;
   }
 
   function progressFor(g: Goal): { current: number | null; label: string } {
-    if (g.kind === "bodyweight")
-      return { current: currentBw, label: t("goals.bodyweight") };
+    if (g.kind === "bodyweight") return { current: currentBw, label: t("goals.bodyweight") };
     const cur = g.exercise_id ? (best1rm[g.exercise_id] ?? 0) : 0;
     return { current: cur, label: g.exercise_id ? (nameById[g.exercise_id] ?? "Oefening") : "—" };
   }

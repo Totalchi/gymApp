@@ -106,12 +106,14 @@ export function planGroups(kit: Kit, plan: Plan): LoggerInitialGroup[] {
     const warmups = p.warmup_sets ?? 0;
     return {
       exerciseId: p.exercise_id,
+      planned: p.sets,
       name: ex?.name ?? p.exercise_id,
       image: null,
       restSeconds: parseRestToSeconds(p.rest),
       superset: p.superset_group || null,
       previous,
       unilateral: p.unilateral,
+      targetRir: p.rir,
       instruction: p.notes ?? undefined,
       repTarget: p.reps
         ? String(p.reps) + (p.reps_max && p.reps_max !== p.reps ? "-" + p.reps_max : "")
@@ -125,7 +127,7 @@ export function planGroups(kit: Kit, plan: Plan): LoggerInitialGroup[] {
           weight: warm ? (first ? Math.round(first) / 2 : null) : (prev?.weight ?? p.weight),
           reps: warm ? null : (prev?.reps ?? null),
           oneRm: warm ? null : p.one_rep_max,
-          rir: warm ? null : p.rir,
+          rir: null,
         };
       }),
     };

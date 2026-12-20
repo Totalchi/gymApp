@@ -1,5 +1,7 @@
+import { expandSearchTerms } from "@/lib/exerciseSearch";
+import { allPages } from "@/lib/pages";
 import { ClipboardList } from "lucide-react";
-import { gymZone, volumeOf } from "@/lib/training";
+import { gymZone, volumeOf, gymDay, shiftDay } from "@/lib/training";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { Header } from "@/components/Header";
@@ -9,7 +11,18 @@ import { toggleShared } from "@/app/social/actions";
 import { EmptyState } from "@/components/EmptyState";
 import { ConfirmButton } from "@/components/ConfirmButton";
 
-export default async function HistoryPage() {
+export default async function HistoryPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; days?: string; state?: string }>;
+}) {
+  const params = await searchParams;
+  const query = String(params.q ?? "")
+    .trim()
+    .toLowerCase();
+  const days = ["7", "30", "90", "365"].includes(params.days ?? "") ? Number(params.days) : 0;
+  const since = days ? shiftDay(gymDay(new Date()), 1 - days) : null;
+  const state = String(params.state ?? "");
   const supabase = await createClient();
   const {
     data: { user },
@@ -18,14 +31,29 @@ export default async function HistoryPage() {
   const unit = await getUnit();
   const loc = lang === "en" ? "en-US" : "nl-NL";
 
-  const { data: sessions } = await supabase
-    .from("workout_sessions")
-    .select(
-      "id, day_name, performed_at, notes, duration_seconds, shared, completed_at, workout_sets(reps, weight, unilateral, completed,exercise_name)",
-    )
-    .eq("user_id", user?.id ?? "")
-    .order("performed_at", { ascending: false });
+  const history = await allPages((from, to) =>
+    supabase
+      .from("workout_sessions")
+      .select(
+        "id, day_name, performed_at, notes, duration_seconds, shared, completed_at, workout_sets(set_type,reps, weight, unilateral, completed,exercise_name)",
+      )
+      .eq("user_id", user?.id ?? "")
+      .order("performed_at", { ascending: false })
+      .order("id")
+      .range(from, to),
+  );
 
+  const en = lang === "en";
+  const terms = [query, ...expandSearchTerms(query)];
+  const sessions = history.filter(
+    (s) =>
+      (!since || gymDay(s.performed_at) >= since) &&
+      (state === "done" ? !!s.completed_at : state === "open" ? !s.completed_at : true) &&
+      (!query ||
+        [s.day_name, s.notes, ...(s.workout_sets ?? []).map((st) => st.exercise_name)].some(
+          (text) => text && terms.some((term) => text.toLowerCase().includes(term)),
+        )),
+  );
   return (
     <>
       <Header email={user?.email} />
@@ -40,7 +68,52 @@ export default async function HistoryPage() {
           </Link>
         </div>
 
-        {!sessions || sessions.length === 0 ? (
+        <form className="card-flat mb-4 space-y-3 p-3" action="/history">
+          <input
+            type="search"
+            name="q"
+            className="input"
+            defaultValue={params.q}
+            aria-label={en ? "Search history" : "Zoek in historiek"}
+            placeholder={en ? "Workout, exercise or note" : "Training, oefening of notitie"}
+          />
+          <div className="flex flex-wrap gap-2">
+            <select
+              name="days"
+              className="input min-w-0 flex-1"
+              defaultValue={String(days)}
+              aria-label={en ? "Period" : "Periode"}
+            >
+              <option value="0">{en ? "All dates" : "Altijd"}</option>
+              {[7, 30, 90, 365].map((n) => (
+                <option key={n} value={n}>
+                  {n} {en ? "days" : "dagen"}
+                </option>
+              ))}
+            </select>
+            <select
+              name="state"
+              className="input min-w-0 flex-1"
+              defaultValue={state}
+              aria-label="Status"
+            >
+              <option value="">{en ? "All" : "Alle"}</option>
+              <option value="done">{en ? "Done" : "Afgerond"}</option>
+              <option value="open">{en ? "Active" : "Bezig"}</option>
+            </select>
+            <button className="btn-primary">{en ? "Search" : "Zoek"}</button>
+          </div>
+          {(query || days > 0 || state) && (
+            <Link href="/history" className="text-sm text-primary">
+              {sessions.length} {en ? "results · Reset" : "resultaten · Wis filters"}
+            </Link>
+          )}
+        </form>
+        {sessions.length === 0 && history.length > 0 ? (
+          <p className="py-5 text-muted">
+            {en ? "No matches." : "Geen trainingen voor deze filters."}
+          </p>
+        ) : !sessions || sessions.length === 0 ? (
           <EmptyState
             icon={<ClipboardList size={32} />}
             title={t("hist.empty")}
@@ -54,6 +127,7 @@ export default async function HistoryPage() {
           <div className="space-y-3">
             {sessions.map((s) => {
               const sets = (s.workout_sets ?? []).filter((st) => st.completed) as {
+                set_type: string;
                 exercise_name: string | null;
                 reps: number | null;
                 weight: number | null;
@@ -84,7 +158,11 @@ export default async function HistoryPage() {
                     <p className="text-sm text-muted">{date}</p>
                     <p className="mt-1 text-xs text-faint">
                       {sets.length} {t("hist.sets")} · {Math.round(volume).toLocaleString(loc)}{" "}
-                      {unit} {t("hist.volume")}
+                      {unit} {en ? "total" : "totaal"} ·{" "}
+                      {volumeOf(sets.filter((row) => row.set_type !== "warmup")).toLocaleString(
+                        loc,
+                      )}{" "}
+                      {unit} {en ? "working" : "werkvolume"}
                       {s.duration_seconds
                         ? ` · ${Math.round(s.duration_seconds / 60)} ${t("hist.min")}`
                         : ""}

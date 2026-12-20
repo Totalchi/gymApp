@@ -2,6 +2,8 @@
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { calcPlates, DEFAULT_PLATES, LB_PLATES } from "@/lib/plates";
+import { useGear, LocationGear } from "./LocationGear";
+import { owner } from "@/lib/device";
 import { useUnit } from "./UnitProvider";
 import { useT } from "./LangProvider";
 
@@ -33,17 +35,29 @@ export function PlateCalculator({
   const all = unit === "kg" ? DEFAULT_PLATES : LB_PLATES;
   const bars = unit === "kg" ? [20, 15, 10, 7, 0] : [45, 35, 25, 15, 0];
   const [weight, setWeight] = useState(String(initial ?? (unit === "kg" ? 60 : 135)));
+  const [limits, setLimits] = useState<Record<number, number>>({});
   const [bar, setBar] = useState(bars[0]);
   const [plates, setPlates] = useState(all);
   const dialog = useRef<HTMLDialogElement>(null);
-  const prefKey = "gymapp-plates-" + unit;
+  const { gear, save } = useGear();
+  const prefKey = "gymapp-plates-" + unit + ":" + gear.place;
+  const [account, setAccount] = useState("");
+  useEffect(() => setAccount(owner()), []);
   useEffect(() => {
     const el = dialog.current!;
     el.showModal();
     try {
-      const pref = JSON.parse(localStorage.getItem(prefKey) ?? "null");
+      setBar(bars[0]);
+      setLimits({});
+      setPlates(all);
+      const pref = JSON.parse(
+        localStorage.getItem(prefKey + ":" + account) ??
+          (gear.place === "gym" ? localStorage.getItem("gymapp-plates-" + unit) : null) ??
+          "null",
+      );
       if (pref && bars.includes(pref.bar) && Array.isArray(pref.plates)) {
         setBar(pref.bar);
+        setLimits(pref.limits ?? {});
         const saved = all.filter((p) => pref.plates.includes(p));
         if (saved.length) setPlates(saved);
       }
@@ -51,17 +65,21 @@ export function PlateCalculator({
     return () => el.close();
     // Only the unit changes the list of bars and plates.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prefKey]);
-  function configure(nextBar: number, nextPlates: number[]) {
+  }, [prefKey, account]);
+  function configure(nextBar: number, nextPlates: number[], inventory = limits) {
     setBar(nextBar);
+    setLimits(inventory);
     setPlates(nextPlates);
     try {
-      localStorage.setItem(prefKey, JSON.stringify({ bar: nextBar, plates: nextPlates }));
+      localStorage.setItem(
+        prefKey + ":" + account,
+        JSON.stringify({ bar: nextBar, plates: nextPlates, limits: inventory }),
+      );
     } catch {}
   }
   const total = Number(weight.replace(",", "."));
   const valid = !!weight && Number.isFinite(total) && total >= bar && total <= 10000;
-  const result = calcPlates(total, bar, plates);
+  const result = calcPlates(total, bar, plates, limits);
   return (
     <dialog
       ref={dialog}
@@ -84,6 +102,7 @@ export function PlateCalculator({
           <X size={20} />
         </button>
       </div>
+      <LocationGear gear={gear} save={save} compact />
       <div className="flex items-end gap-3">
         <label className="flex-1 text-sm text-muted">
           {t("plate.target")} ({unit})
@@ -185,6 +204,35 @@ export function PlateCalculator({
           })}
         </div>
       </fieldset>
+      <details className="mt-4">
+        <summary className="cursor-pointer py-2 text-sm font-medium text-primary">
+          {t("plate.pairs")}
+        </summary>
+        <div className="grid grid-cols-2 gap-3">
+          {plates.map((p) => (
+            <label key={p} className="text-xs font-medium text-muted">
+              {p} {unit}
+              <select
+                className="input mt-1 min-h-11"
+                value={limits[p] ?? ""}
+                onChange={(e) => {
+                  const next = { ...limits };
+                  if (e.target.value === "") delete next[p];
+                  else next[p] = Number(e.target.value);
+                  configure(bar, plates, next);
+                }}
+              >
+                <option value="">∞</option>
+                {Array.from({ length: 20 }, (_, i) => (
+                  <option key={i} value={i + 1}>
+                    {i + 1}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
+        </div>
+      </details>
       {onApply && (
         <button
           className="btn-primary mt-5 w-full"
