@@ -1,7 +1,29 @@
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
 (async () => {
-  const url = "http://127.0.0.1:3111";
+  const url = "http://127.0.0.1:3112";
+  // A browser may apply its offline emulation to tabs but leave the service
+  // worker online. Cut the actual loopback connection for both as well.
+  const net = require("node:net");
+  let disconnected = false;
+  const clients = new Set();
+  const link = net.createServer((socket) => {
+    if (disconnected) {
+      socket.destroy();
+      return;
+    }
+    clients.add(socket);
+    const upstream = net.connect(3111, "127.0.0.1");
+    socket.on("close", () => {
+      clients.delete(socket);
+      upstream.destroy();
+    });
+    socket.on("error", () => socket.destroy());
+    upstream.on("error", () => socket.destroy());
+    upstream.on("close", () => socket.destroy());
+    socket.pipe(upstream).pipe(socket);
+  });
+  await new Promise((resolve) => link.listen(3112, "127.0.0.1", resolve));
   const browser = await chromium.launch({
     executablePath: process.env.GYM_CHROMIUM_PATH,
     args: ["--no-sandbox"],
@@ -12,6 +34,11 @@ const assert = require("node:assert/strict");
       serviceWorkers: "allow",
       locale: "nl-BE",
     });
+    const offline = async (enabled) => {
+      disconnected = enabled;
+      if (enabled) for (const client of clients) client.destroy();
+      await ctx.setOffline(enabled);
+    };
     let page = await ctx.newPage();
     const errors = [];
     page.setDefaultTimeout(12000);
@@ -53,6 +80,8 @@ const assert = require("node:assert/strict");
       page.setDefaultTimeout(9000);
       observe();
       await page.goto(url + path, { waitUntil: "domcontentloaded" });
+      await page.waitForURL(/\/offline(?:\?|$)/);
+      await page.locator("#training-shell").waitFor({ state: "attached" });
       await page.waitForTimeout(700);
       console.log("COLD", page.url(), (await page.innerText("body")).slice(0, 225));
     };
@@ -82,7 +111,7 @@ const assert = require("node:assert/strict");
       ),
     );
     console.log("No private pages in cache", assets.length);
-    await ctx.setOffline(true);
+    await offline(true);
     await cold();
 
     await page
@@ -150,7 +179,7 @@ const assert = require("node:assert/strict");
     await ctx.addCookies(cookies);
     await cold();
     console.log("Account isolation and logout ok");
-    await ctx.setOffline(false);
+    await offline(false);
     await until(2);
     await page.getByText("Training gesynchroniseerd").waitFor();
     const jobs = await get();
@@ -173,14 +202,14 @@ const assert = require("node:assert/strict");
     await page.locator("#reps-0-0").fill("13");
     await page.locator('[aria-label="Set afvinken 1"]').first().click();
     await page.waitForTimeout(2100);
-    await ctx.setOffline(true);
+    await offline(true);
     await page.locator("textarea").fill("was online");
     await page.waitForTimeout(250);
     await cold("/workout/live");
     await page.locator("#entry-0-0").waitFor();
     assert.match(await page.locator("#entry-0-0").innerText(), /80 kg × 13/);
     await finish();
-    await ctx.setOffline(false);
+    await offline(false);
     await until(3);
     const last = (await get()).find((j) => j.p_session === "live");
     assert.equal(last.p_notes, "was online");
@@ -188,6 +217,8 @@ const assert = require("node:assert/strict");
     console.log("Online to offline to online with same session id passed");
     assert.deepEqual(errors, []);
   } finally {
+    link.close();
+    for (const client of clients) client.destroy();
     await browser.close();
   }
 })().catch((err) => {
