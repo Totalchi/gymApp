@@ -109,7 +109,7 @@ export function AliasEditor({
           className="min-w-0 flex-1 bg-canvas text-base px-3 rounded-xl"
           id="alias"
           maxLength={60}
-          placeholder={en ? "E.g. Blue machine 4" : "Bv. Blauw toestel 4"}
+          placeholder={en ? "E.g. Blue 4" : "Bv. Blauw 4"}
           disabled={busy}
           value={value}
           onChange={(ev) => {

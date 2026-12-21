@@ -6,7 +6,7 @@ import { Dumbbell } from "lucide-react";
 import { gymDay } from "@/lib/training";
 import Link from "next/link";
 import Image from "next/image";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { Header } from "@/components/Header";
 import { LineChart, type ChartPoint } from "@/components/LineChart";
@@ -30,6 +30,7 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
   const {
     data: { user },
   } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
   const { t, lang } = await getT();
   const unit = await getUnit();
   const loc = lang === "en" ? "en-US" : "nl-NL";
@@ -45,7 +46,7 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
         "weight, reps, rir, set_type, unilateral,measurement,left_reps,right_reps,elapsed_s,distance_m,session:workout_sessions!inner(id, performed_at, completed_at,user_id)",
       )
       .eq("exercise_id", id)
-      .eq("session.user_id", user?.id ?? "")
+      .eq("session.user_id", user.id)
       .eq("completed", true)
       .not("session.completed_at", "is", null)
       .order("id")
@@ -130,7 +131,7 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
 
   return (
     <>
-      <Header email={user?.email} />
+      <Header email={user.email} />
       <main className="mx-auto max-w-3xl px-4 py-8">
         <Link href="/exercises" className="text-sm text-muted hover:text-fg">
           ← {t("nav.exercises")}

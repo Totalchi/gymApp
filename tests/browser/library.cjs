@@ -29,6 +29,10 @@ const assert = require("node:assert/strict");
     }
     await fetch("http://127.0.0.1:55321/reset-measurements");
 
+    for (const path of ["/exercises", "/exercises/ex0", "/stats"]) {
+      await page.goto(url + path, { waitUntil: "domcontentloaded" });
+      await page.waitForURL(/\/login/);
+    }
     const session = {
       access_token: "local-test-only",
       refresh_token: "fixture",

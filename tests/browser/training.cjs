@@ -191,7 +191,9 @@ const assert = require("node:assert/strict");
       await period(days).evaluate((link) => link.scrollIntoView({ block: "center" }));
       await period(days).click();
       await page.waitForURL((url) => url.searchParams.get("span") === String(days));
-      await periodPanel.getByText("Vergelijking over " + days + " dagen").waitFor({ state: "attached" });
+      await periodPanel
+        .getByText("Vergelijking over " + days + " dagen")
+        .waitFor({ state: "attached" });
       assert.equal(await period(days).getAttribute("aria-current"), "page");
       assert.equal((await dates()) === weekDates, days === 7);
     }
@@ -236,10 +238,20 @@ const assert = require("node:assert/strict");
       await top.locator('form:has(input[name="weight"])').first().innerText(),
       /Incline Dumbbell Press/,
     );
-    await tap("Volg vaste volgorde", page);
-    await page.getByRole("button", { name: "Gebruik weekdagen" }).waitFor();
-    await tap("Gebruik weekdagen", page);
-    await page.getByRole("button", { name: "Volg vaste volgorde" }).waitFor();
+    async function verifyRotation(label, next) {
+      const button = page.getByRole("button", { name: label, exact: true });
+      await button.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+      const [saved] = await Promise.all([
+        page.waitForResponse(
+          (res) => res.url() === url + "/routines/r1" && res.request().method() === "POST",
+        ),
+        button.click(),
+      ]);
+      assert.equal(saved.ok(), true);
+      await page.getByRole("button", { name: next, exact: true }).waitFor();
+    }
+    await verifyRotation("Volg vaste volgorde", "Gebruik weekdagen");
+    await verifyRotation("Gebruik weekdagen", "Volg vaste volgorde");
     console.log("Builder move, rollback, rotation toggle and reload passed");
     await shot("/goals", "targets");
     await assertWidth();
