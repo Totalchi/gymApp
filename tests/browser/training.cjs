@@ -183,8 +183,18 @@ const assert = require("node:assert/strict");
     await page.getByText("Oorspronkelijke datums hersteld.").waitFor();
     await page.reload({ waitUntil: "networkidle" });
     await page.getByRole("button", { name: /Full body test.*Verschuif/ }).waitFor();
-    await page.getByRole("link", { name: "28 dagen", exact: true }).click();
-    await page.waitForURL(/span=28/);
+    const periodPanel = page.locator("#compare");
+    const period = (days) => periodPanel.getByRole("link", { name: days + " dagen", exact: true });
+    const dates = () => periodPanel.locator("thead").innerText();
+    const weekDates = await dates();
+    for (const days of [28, 7, 28]) {
+      await period(days).evaluate((link) => link.scrollIntoView({ block: "center" }));
+      await period(days).click();
+      await page.waitForURL((url) => url.searchParams.get("span") === String(days));
+      await periodPanel.getByText("Vergelijking over " + days + " dagen").waitFor({ state: "attached" });
+      assert.equal(await period(days).getAttribute("aria-current"), "page");
+      assert.equal((await dates()) === weekDates, days === 7);
+    }
     await assertWidth();
     assert.ok((await page.locator('#compare a[href^="/workout/"]').count()) > 0);
     console.log("Mobile calendar, preview, move, undo, persistence and period links passed");
