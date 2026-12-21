@@ -2,7 +2,7 @@ import { volumeOf } from "@/lib/training";
 import { ClipboardList, MessageCircle } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { Header } from "@/components/Header";
 import { getT } from "@/lib/serverLang";
@@ -22,6 +22,7 @@ export default async function CoachClientPage({
   const {
     data: { user },
   } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
   const { t, lang } = await getT();
   const loc = lang === "en" ? "en-US" : "nl-NL";
 
@@ -29,7 +30,7 @@ export default async function CoachClientPage({
   const { data: rel } = await supabase
     .from("coach_clients")
     .select("id")
-    .eq("coach_id", user?.id ?? "")
+    .eq("coach_id", user.id)
     .eq("client_id", clientId)
     .eq("status", "active")
     .maybeSingle();
@@ -56,7 +57,7 @@ export default async function CoachClientPage({
   const { data: myRoutines } = await supabase
     .from("routines")
     .select("id, name")
-    .eq("user_id", user?.id ?? "")
+    .eq("user_id", user.id)
     .order("created_at", { ascending: false });
 
   // Schema's die deze coach al aan de cliënt heeft toegewezen (bewerkbaar).
@@ -64,7 +65,7 @@ export default async function CoachClientPage({
     .from("routines")
     .select("id, name")
     .eq("user_id", clientId)
-    .eq("assigned_by", user?.id ?? "")
+    .eq("assigned_by", user.id)
     .order("created_at", { ascending: false });
 
   const { data: metrics } = await supabase
@@ -84,7 +85,7 @@ export default async function CoachClientPage({
 
   return (
     <>
-      <Header email={user?.email} />
+      <Header email={user.email} />
       <main className="mx-auto max-w-xl px-4 py-8">
         <Link href="/coach" className="text-sm text-muted hover:text-fg">
           ← {t("coach.title")}

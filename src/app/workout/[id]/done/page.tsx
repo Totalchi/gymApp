@@ -7,7 +7,7 @@ import { allPages } from "@/lib/pages";
 import { Trophy, CircleCheck, Flame } from "lucide-react";
 import { gymDay, volumeOf, trainingStreak } from "@/lib/training";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { Header } from "@/components/Header";
 import { Confetti } from "@/components/Confetti";
@@ -28,13 +28,14 @@ export default async function WorkoutDonePage({
   const {
     data: { user },
   } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
   const { t, lang } = await getT();
   const unit = await getUnit();
 
   const { data: session } = await supabase
     .from("workout_sessions")
     .select("id, day_name, performed_at, duration_seconds,notes,workout_targets(plan)")
-    .eq("user_id", user?.id ?? "")
+    .eq("user_id", user.id)
     .not("completed_at", "is", null)
     .eq("id", id)
     .single();
@@ -83,7 +84,7 @@ export default async function WorkoutDonePage({
           )
           .in("exercise_id", exerciseIds)
           .neq("session_id", id)
-          .eq("session.user_id", user?.id ?? "")
+          .eq("session.user_id", user.id)
           .eq("completed", true)
           .not("session.completed_at", "is", null)
           .lt("session.performed_at", session.performed_at)
@@ -109,7 +110,7 @@ export default async function WorkoutDonePage({
     supabase
       .from("workout_sessions")
       .select("performed_at")
-      .eq("user_id", user?.id ?? "")
+      .eq("user_id", user.id)
       .not("completed_at", "is", null)
       .order("id")
       .range(from, to),
@@ -120,7 +121,7 @@ export default async function WorkoutDonePage({
   );
   return (
     <>
-      <Header email={user?.email} />
+      <Header email={user.email} />
       <Confetti fire={(await searchParams).finished === "1" && prs.length > 0} />
       <main className="mx-auto max-w-lg px-4 py-10 text-center">
         <div className="mb-3 inline-block animate-pop text-6xl">
@@ -158,22 +159,20 @@ export default async function WorkoutDonePage({
         <p className="mt-3 text-sm text-muted">
           {lang === "en" ? "Working volume" : "Werkvolume"} · {amount(volumeOf(sets))}
         </p>
-        {user && (
-          <AthleteReview
-            user={user.id}
-            en={en}
-            session={id}
-            unit={unit}
-            exercises={[
-              ...new Map(
-                thisSets.map((s) => [
-                  s.exercise_id,
-                  { id: s.exercise_id, name: s.exercise_name ?? s.exercise_id },
-                ]),
-              ).values(),
-            ]}
-          />
-        )}
+        <AthleteReview
+          user={user.id}
+          en={en}
+          session={id}
+          unit={unit}
+          exercises={[
+            ...new Map(
+              thisSets.map((s) => [
+                s.exercise_id,
+                { id: s.exercise_id, name: s.exercise_name ?? s.exercise_id },
+              ]),
+            ).values(),
+          ]}
+        />
         {!!improved.length && (
           <section className="mt-5 card-flat p-4 text-left">
             <h2 className="font-semibold text-primary">

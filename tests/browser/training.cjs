@@ -248,10 +248,17 @@ const assert = require("node:assert/strict");
         button.click(),
       ]);
       assert.equal(saved.ok(), true);
+      await saved.finished();
       await page.getByRole("button", { name: next, exact: true }).waitFor();
+      assert.equal(
+        await page.locator('input[name="rotate"]').inputValue(),
+        next === "Gebruik weekdagen" ? "no" : "yes",
+      );
     }
     await verifyRotation("Volg vaste volgorde", "Gebruik weekdagen");
     await verifyRotation("Gebruik weekdagen", "Volg vaste volgorde");
+    await page.reload({ waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "Volg vaste volgorde", exact: true }).waitFor();
     console.log("Builder move, rollback, rotation toggle and reload passed");
     await shot("/goals", "targets");
     await assertWidth();

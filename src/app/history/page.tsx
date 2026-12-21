@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { describeSet, isStandard, type Measurement } from "@/lib/measurement";
 import { displayKg } from "@/lib/units";
 import { expandSearchTerms } from "@/lib/exerciseSearch";
@@ -29,6 +30,7 @@ export default async function HistoryPage({
   const {
     data: { user },
   } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
   const { t, lang } = await getT();
   const unit = await getUnit();
   const loc = lang === "en" ? "en-US" : "nl-NL";
@@ -39,7 +41,7 @@ export default async function HistoryPage({
       .select(
         "id, day_name, performed_at, notes, duration_seconds, shared, completed_at, workout_sets(measurement,left_reps,right_reps,elapsed_s,distance_m,set_type,reps, weight, unilateral, completed,exercise_name)",
       )
-      .eq("user_id", user?.id ?? "")
+      .eq("user_id", user.id)
       .order("performed_at", { ascending: false })
       .order("id")
       .range(from, to),
@@ -58,7 +60,7 @@ export default async function HistoryPage({
   );
   return (
     <>
-      <Header email={user?.email} />
+      <Header email={user.email} />
       <main className="mx-auto max-w-3xl px-4 py-8">
         <div className="mb-6 flex flex-wrap gap-2 items-center justify-between">
           <h1 className="text-3xl font-bold">{t("hist.title")}</h1>

@@ -108,7 +108,11 @@ export default async function RoutinePage({ params }: { params: Promise<{ id: st
           />
         )}
         {!isCoachEditing && (
-          <form action={setRotation} className="card-flat mb-4 p-4">
+          <form
+            key={routine.rotate_days ? "sequence" : "weekdays"}
+            action={setRotation}
+            className="card-flat mb-4 p-4"
+          >
             <input type="hidden" name="id" value={id} />
             <input type="hidden" name="rotate" value={routine.rotate_days ? "no" : "yes"} />
             <h2 className="font-bold">

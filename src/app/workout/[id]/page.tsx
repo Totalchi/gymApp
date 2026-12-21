@@ -5,7 +5,7 @@ import { UnitProvider } from "@/components/UnitProvider";
 import { getUnit } from "@/lib/serverLang";
 import { fromKg } from "@/lib/units";
 import { allPages } from "@/lib/pages";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
 import { parseRestToSeconds } from "@/lib/rest";
@@ -20,13 +20,14 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
   const {
     data: { user },
   } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
 
   const { data: session } = await supabase
     .from("workout_sessions")
     .select(
       "id, day_name, notes, performed_at, day_id, completed_at, duration_seconds,workout_targets(plan)",
     )
-    .eq("user_id", user?.id ?? "")
+    .eq("user_id", user.id)
     .eq("id", id)
     .single();
   if (!session) notFound();
@@ -43,7 +44,7 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
   const { data: coachLinks } = await supabase
     .from("coach_clients")
     .select("id")
-    .eq("client_id", user?.id ?? "")
+    .eq("client_id", user.id)
     .eq("status", "active");
   const tips = coachLinks?.length
     ? ((
@@ -75,7 +76,7 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
 
   // "Vorige keer": sets uit de meest recente eerdere sessie per oefening.
   const previousByExercise: Record<string, { weight: number | null; reps: number | null }[]> = {};
-  if (exerciseIds.length && user) {
+  if (exerciseIds.length) {
     // Alleen JOUW afgeronde sessies (server-side gefilterd): RLS laat ook
     // gedeelde workouts van gevolgden door en die horen niet in "vorige keer".
     // Scheelt bovendien veel data op de pagina die je mid-workout opent.
@@ -224,7 +225,7 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
           // Revalidation may switch to editing before the redirect to the summary.
           // Never save the pre-completion form as a new edit draft.
           key={session.id + (session.completed_at ? "-edit" : "-active")}
-          owner={user!.id}
+          owner={user.id}
           sessionId={session.id}
           coachTips={tips as Note[]}
           editing={Boolean(session.completed_at)}

@@ -29,7 +29,14 @@ const assert = require("node:assert/strict");
     }
     await fetch("http://127.0.0.1:55321/coach-mode");
 
-    for (const path of ["/coach", "/coach/review/completed"]) {
+    for (const path of [
+      "/history",
+      "/workout/live",
+      "/workout/past/done",
+      "/coach",
+      "/coach/client",
+      "/coach/review/completed",
+    ]) {
       await page.goto(url + path, { waitUntil: "domcontentloaded" });
       await page.waitForURL(/\/login/);
     }
@@ -66,13 +73,11 @@ const assert = require("node:assert/strict");
     await page.getByText("Videofeedback · Pilot").click();
     await page.getByLabel("Oefening voor video").selectOption("ex0");
     await page.getByLabel("Ontvanger van video").selectOption("mentor");
-    await page
-      .locator('input[accept^="video"]')
-      .setInputFiles({
-        name: "test.mp4",
-        mimeType: "video/mp4",
-        buffer: Buffer.from("only-a-local-fixture"),
-      });
+    await page.locator('input[accept^="video"]').setInputFiles({
+      name: "test.mp4",
+      mimeType: "video/mp4",
+      buffer: Buffer.from("only-a-local-fixture"),
+    });
     await tap("Video delen met Milan");
     await page.getByText("Video verwijderen", { exact: true }).waitFor({ state: "attached" });
     if (!(await page.getByText("Video verwijderen", { exact: true }).isVisible()))
@@ -86,6 +91,11 @@ const assert = require("node:assert/strict");
     await tap("Delen bewaren");
     await page.getByText("Opgeslagen", { exact: true }).waitFor();
     await width();
+    await page.reload({ waitUntil: "networkidle" });
+    assert.equal(
+      await page.getByLabel("Lichaamsmetingen en bijbehorende notities").isChecked(),
+      true,
+    );
     await page.getByText("Controleer mijn techniek").click();
     await page.waitForURL(/coach\/review\/completed/);
     await page.getByLabel("Oefening of set").selectOption("1");
