@@ -911,7 +911,7 @@ export function WorkoutLogger({
     return true;
   }
 
-  function addSet(gi: number, repeat = false) {
+  function addSet(gi: number, repeat = false, delta = 0) {
     const rows = groups[gi].sets;
     const last = rows.at(-1);
     if (
@@ -919,10 +919,16 @@ export function WorkoutLogger({
       (!last ||
         last.setType !== "normal" ||
         rows.some((s) => !s.completed) ||
-        !validPerformedSet({ reps: num(last.reps), weight: num(last.weight) }))
+        !validPerformedSet({ reps: Number(last.reps) + delta, weight: num(last.weight) }))
     )
       return;
     const nextRow = { ...extraSet(rows), completed: repeat };
+    if (repeat && last) {
+      nextRow.reps = String(Number(last.reps) + delta);
+      nextRow.kg = last.kg;
+      nextRow.source = last.source;
+      nextRow.maxKg = last.maxKg;
+    }
     const updated = groups.map((g, i) => (i === gi ? { ...g, sets: [...rows, nextRow] } : g));
     setUndo(repeat ? groups : null);
     setGroups(updated);
@@ -1434,7 +1440,18 @@ export function WorkoutLogger({
                 prefs={prefs[g.exerciseId] ?? {}}
                 step={prefs[g.exerciseId]?.step ?? defaultStep}
                 change={(p) => changePrefs(g.exerciseId, p)}
-                add={(sets) => changeRows(gi, [...sets, ...g.sets])}
+                add={(sets) => {
+                  const merged = [...g.sets];
+                  for (const row of sets) {
+                    const at = merged.findIndex(
+                      (r) =>
+                        r.setType !== "warmup" ||
+                        (!r.completed && Number(r.weight) > Number(row.weight)),
+                    );
+                    merged.splice(at < 0 ? merged.length : at, 0, row);
+                  }
+                  changeRows(gi, merged);
+                }}
               />
               <SetEditor
                 gi={gi}
@@ -1450,7 +1467,7 @@ export function WorkoutLogger({
                 onSelectWeight={(si) => setPlateTarget({ gi, si })}
                 onCheck={(si) => toggleComplete(gi, si)}
                 onAdd={() => addSet(gi)}
-                onRepeat={() => addSet(gi, true)}
+                onRepeat={(delta) => addSet(gi, true, delta)}
                 onRemove={(si) => removeSet(gi, si)}
                 onWarmup={() => addWarmup(gi)}
               />

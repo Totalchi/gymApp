@@ -4,6 +4,13 @@ let profile = { weight_unit: "kg", legacy_kg_confirmed: false };
 let moves = 0;
 let planned = null;
 const goals = [];
+let calendar = null;
+const yesterdayWeekday =
+  (new Date(
+    new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Brussels" }).format(new Date()),
+  ).getUTCDay() +
+    5) %
+  7;
 let lastPhoto = null;
 const progressPhotos = [];
 const files = new Map();
@@ -151,6 +158,19 @@ http
         }
         response = rows(goals);
         break;
+      case "routine_calendar":
+        if (req.method === "POST" || req.method === "PATCH") {
+          if (
+            req.method === "POST" ? !!calendar : q.get("revision") !== "eq." + calendar?.revision
+          ) {
+            res.statusCode = 409;
+            response = { message: "Conflict" };
+            break;
+          }
+          calendar = JSON.parse(body);
+        }
+        response = rows(calendar ? [calendar] : []);
+        break;
       case "routines":
         if (req.method === "PATCH") {
           rotating = JSON.parse(body).rotate_days;
@@ -170,7 +190,15 @@ http
             id: "r2",
             name: "Full body",
             description: "Korte training met dumbbells",
-            routine_days: [{ ...days[0], id: "d4", weekday: null, day_type: "full_body" }],
+            routine_days: [
+              {
+                ...days[0],
+                id: "d4",
+                name: "Full body test",
+                weekday: yesterdayWeekday,
+                day_type: "full_body",
+              },
+            ],
           },
         ]);
         break;

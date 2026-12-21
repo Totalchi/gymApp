@@ -1,6 +1,6 @@
 # GymApp · Voortgang van het verbeterplan
 
-**27 gebouwd · 5 gedeeltelijk · 29 open**
+**34 gebouwd · 3 gedeeltelijk · 24 open**
 
 De nummers volgen het rapport van 20 december 2026. Gebouwd betekent dat de functie in deze versie zit. De mobiele controles gebruiken Chromium en een gesimuleerde server. Tests met sporters en fysieke Apple-toestellen staan apart.
 
@@ -12,12 +12,13 @@ De nummers volgen het rapport van 20 december 2026. Gebouwd betekent dat de func
 4. Bekijk bij een onderbroken verbinding de wachtrij in [Offline trainen](https://gymtotalchi.vercel.app/offline). Een export bevat privégegevens. Bewaar het bestand zorgvuldig.
 5. Open een afgeronde training om een schema te maken. Test de verplaatsknoppen en kies de dagvolgorde in het schema.
 6. Stel bij [Doelen](https://gymtotalchi.vercel.app/goals) bijvoorbeeld een doel van 80 kg voor minstens 8 herhalingen in. Bekijk je metingen bij [Lichaam](https://gymtotalchi.vercel.app/body).
+7. Ga naar [Jouw week](https://gymtotalchi.vercel.app/planning) om een gemiste training op te schuiven of een periode te vergelijken. Via [Meer](https://gymtotalchi.vercel.app/menu) kun je Jouw week vastzetten.
 
 ## Eerstvolgende technische stappen
 
 1. Controleer grote trainingshistorieken in een aparte database en test de mobiele bediening met VoiceOver.
-2. Stem de opwarming af op de schijven die op de gekozen locatie beschikbaar zijn.
-3. Laat een gemiste trainingsdag verschuiven met een voorbeeld en de optie om dit terug te draaien.
+2. Ondersteun tijd en afstand voor oefeningen zonder gewicht. Neem beide mee in de offline opslag en de grafieken.
+3. Maak hulpgewicht, extra gewicht en het gewicht per hand expliciet. Controleer daarna historische records per uitvoering.
 
 ## 1 · Betrouwbaarheid
 
@@ -28,7 +29,7 @@ De nummers volgen het rapport van 20 december 2026. Gebouwd betekent dat de func
 | 3 | Gebruik de echte gewichtsstap | Gebouwd | Het advies volgt de stap van de oefening, ook bij 1,25. Per account en eenheid op het toestel bewaard. |
 | 4 | Bewaar de eenheid bij elk gewicht | Gebouwd | Gewichten blijven in kg opgeslagen. Nieuwe invoer bewaart de gekozen eenheid. Bij de eerste wissel naar lb bevestig je dat oudere waarden in kg staan. |
 | 5 | Controleer of de hele geschiedenis meetelt | Gedeeltelijk | Export, doelen, records en historiek laden in delen. De paginering is getest met 2.501 rijen. Controleer ook een record op de laatste rij bij doelen en meldingen op de echte database. |
-| 6 | Benoem werkvolume en totaalvolume apart | Gedeeltelijk | Werkvolume en totaalvolume staan naast elkaar bij afronden, in het resultaat en in de historiek. Controleer de overige statistieken en de feed nog op dezelfde terminologie. |
+| 6 | Benoem werkvolume en totaalvolume apart | Gebouwd | Statistieken tonen totaalvolume inclusief opwarming. De spierkaart en vergelijkingen tonen werkvolume. In gedeelde trainingen, de feed en de samenvatting staan beide waarden. |
 | 7 | Gebruik dezelfde kalenderdag in elk scherm | Gebouwd | Historiek, CSV, voeding en de datum bij lichaamsmetingen gebruiken Europe/Brussels. Middernacht getest in zomer en winter. |
 | 8 | Meld wanneer profielwijzigingen mislukken | Gebouwd | Een mislukte profielwijziging geeft uitleg. Bij een bezette gebruikersnaam blijft je invoer staan. |
 | 9 | Maak wachtende trainingen herstelbaar | Gebouwd | Bekijk een wachtende sessie en bewaar die als JSON. Herstel onder hetzelfde account met de oorspronkelijke ontvangstbevestiging. |
@@ -43,7 +44,7 @@ De nummers volgen het rapport van 20 december 2026. Gebouwd betekent dat de func
 | 13 | Voeg een focusweergave toe | Gebouwd | Focus toont één oefening. Je kunt wisselen via de keuzelijst en met één tik terug naar het overzicht. |
 | 14 | Maak de rusttimer persoonlijk | Gebouwd | Kies geluid en trilling afzonderlijk onder Meer. De teller blijft zichtbaar. Ondersteuning hangt af van de browser. |
 | 15 | Pauzeer de trainingsduur | Gebouwd | De trainingstijd kan los van de rusttimer worden gepauzeerd. De pauze blijft op dit toestel na herladen behouden. |
-| 16 | Maak opwarmsets in één keer | Gedeeltelijk | De percentages zijn instelbaar en er is een voorbeeld. Afronding gebruikt de gewichtsstap. Koppel ook de exacte schijvenvoorraad. |
+| 16 | Maak opwarmsets in één keer | Gebouwd | Schakel bij de opwarming de stang en schijven van je locatie in. De preview toont de opbouw per kant, slaat gelijke gewichten over en verandert het werkgewicht niet. |
 | 17 | Toon alternatieven bij een bezet toestel | Gebouwd | Tot drie suggesties bij een wissel op basis van spiergroep, bewegingsnaam, richting en beschikbaar materiaal. Dit zijn suggesties, geen gelijkwaardige gewichten. |
 | 18 | Bewaar materiaal per locatie | Gebouwd | Fitness en Thuis bewaren aparte materiaalkeuzes en schijven op het toestel. Zoeken en alternatieven volgen de keuze. |
 | 19 | Ondersteun seconden en afstanden | Open | Test 45 seconden planken en 500 meter roeien in 2 minuten, inclusief offline opslag en aparte grafieken voor tijd en afstand. |
@@ -60,7 +61,7 @@ De nummers volgen het rapport van 20 december 2026. Gebouwd betekent dat de func
 | Nr. | Onderdeel | Status | Resultaat of eerstvolgende test |
 |---:|---|---|---|
 | 27 | Maak een verkorte training met één keuze | Gebouwd | Meer → Training inkorten. Kies 20, 35 of 60 minuten en vink hoofdoefeningen aan. Je ziet vooraf wat vervalt. Begonnen oefeningen en supersets blijven samen. |
-| 28 | Schuif een gemiste dag door | Open | Verplaats alleen deze sessie of schuif de rest mee. Laat vooraf tonen welke dagen veranderen en maak terugdraaien mogelijk. |
+| 28 | Schuif een gemiste dag door | Gebouwd | Via Jouw week verplaats je één training of ook de volgende open trainingen in die week. Bekijk de datums en draai de laatste verplaatsing per schema terug. Vaste weekdagen blijven staan. |
 | 29 | Laat schema’s een vaste volgorde volgen | Gebouwd | Kies per schema tussen weekdagen en een vaste volgorde. Vandaag stelt in een rotatie de volgende trainingsdag voor en slaat rustdagen over. |
 | 30 | Laat een nieuw lid snel beginnen | Open | Vraag optioneel naar trainingsdagen, tijd en materiaal. Laat overslaan toe en bied één passend schema met uitleg aan. |
 | 31 | Bouw programma’s met meerdere weken | Open | Kopieer een week en wijzig het aantal sets of de belasting voor week vier zonder de eerste drie weken te veranderen. |
@@ -68,15 +69,15 @@ De nummers volgen het rapport van 20 december 2026. Gebouwd betekent dat de func
 | 33 | Maak doelen met herhalingen of frequentie | Gebouwd | Volg afgeronde trainingen per kalenderweek, reps in één werkset of gewicht bij een minimumaantal reps. De app beoordeelt de uitvoering niet. |
 | 34 | Toon meerdere soorten persoonlijk record | Gebouwd | Na afloop zie je aparte records voor gewicht, herhalingen bij hetzelfde gewicht, werkvolume en geschatte 1RM. Een eerste meting is een startpunt. |
 | 35 | Vergelijk de laatste drie trainingen vanuit de set | Gebouwd | Via het oefenpaneel laad je online tot drie eerdere sessies met alle werksets en sessienotities. Offline is de laatste bewaarde prestatie beschikbaar. |
-| 36 | Verklaar verschillen tussen twee periodes | Open | Vergelijk twee even lange periodes. Splits het verschil op in trainingsdagen, werksets, herhalingen en gewicht. Geef ontbrekende gegevens aan. |
-| 37 | Maak een persoonlijk weekoverzicht | Open | Toon geplande en uitgevoerde trainingen, één vooruitgang en één aandachtspunt. Laat elk cijfer doorklikken naar de bronsessies. |
+| 36 | Verklaar verschillen tussen twee periodes | Gebouwd | Vergelijk de laatste 7 of 28 dagen met de vorige even lange periode. Bekijk dagen, werksets, reps, gewicht per belaste rep en werkvolume. De cijfers verwijzen naar de bronsessies. |
+| 37 | Maak een persoonlijk weekoverzicht | Gebouwd | Jouw week toont de planning, afgeronde trainingen, gemiste momenten en een aandachtspunt. Bij meer reps met hetzelfde gewicht staan beide sessies erbij. |
 | 38 | Maak herhalingen in reserve begrijpelijk | Gebouwd | Tik in RIR voor uitleg. Een eventueel schemadoel en een schatting bij een bekend maximum staan apart. Een leeg antwoord blijft leeg bij nieuwe sets. |
 | 39 | Vergelijk vergelijkbare prestaties | Open | Filter op locatie en uitvoering. Houd een gepauzeerde en gewone bench press gescheiden tenzij de gebruiker ze samen wil bekijken. |
 | 40 | Vind oude trainingen sneller terug | Gebouwd | Combineer periode, status en zoekterm. Ook Nederlandse synoniemen, oefeningsnamen en notities tellen mee. |
 | 41 | Voeg eigen zoeknamen en Nederlandstalige uitleg toe | Open | Laat een toestelnaam als alias opslaan. Test die alias online en offline. Begin met de meest gekozen oefeningen. |
 | 42 | Maak foto’s optioneel offline beschikbaar | Open | Bied “Download foto’s van mijn schema” met bestandsgrootte, voortgang en een knop om alleen deze foto’s te wissen. |
 | 43 | Laat zien hoe actueel het lokale schema is | Gebouwd | Het offline scherm toont de laatste download en een waarschuwing als handmatig vernieuwen mislukt. Een actief concept behoudt zijn eigen sets. |
-| 44 | Maak opslag en toestelwissels voorspelbaar | Open | Voeg een controle van opslagruimte, account en wachtrij toe. Waarschuw vóór uitloggen als nog iets wacht. Geef een optie om gesynchroniseerde lokale gegevens te wissen. |
+| 44 | Maak opslag en toestelwissels voorspelbaar | Gebouwd | Bekijk accountkenmerk, browseropslag, open trainingen en wachtrij in Offline trainen. Uitloggen geeft een waarschuwing. De lokale download kan pas weg wanneer het account geen open of wachtende trainingen heeft. |
 | 45 | Importeer bestaande trainingen | Open | Ondersteun eerst een gecontroleerd CSV-formaat. Toon voorbeeldrijen, onbekende oefeningen en mogelijke dubbels voordat iets wordt opgeslagen. |
 | 46 | Bied een volledige persoonlijke back-up | Open | Neem ook schema’s, datums, eenheden, doelen en notities op. Test export en herstel in een leeg testaccount en vergelijk alle aantallen. |
 
@@ -90,7 +91,7 @@ De nummers volgen het rapport van 20 december 2026. Gebouwd betekent dat de func
 | 50 | Toon de wijzigingen van een coach | Open | Toon vóór de volgende training de oude en nieuwe opdracht naast elkaar en vermeld de ingangsdatum. Bewaar de vorige versie. |
 | 51 | Maak delen per onderdeel inzichtelijk | Open | Geef een voorbeeld vanuit het perspectief van de ontvanger. Test apart notities, foto’s en metingen, ook nadat de koppeling is ingetrokken. |
 | 52 | Probeer videofeedback met een kleine groep | Open | Begin met één optionele video per oefening, alleen voor een gekozen coach. Voorzie verwijdering, een bewaartermijn en duidelijke toegangscontrole. |
-| 53 | Laat gebruikers het menu vereenvoudigen | Open | Laat modules verbergen en veelgebruikte acties vastzetten zonder gegevens te verwijderen. De gebruiker kan altijd terug naar standaard. |
+| 53 | Laat gebruikers het menu vereenvoudigen | Gebouwd | Pas Meer per account op dit toestel aan. Zet onderdelen vast, verberg ze en herstel het standaardmenu. Account en instellingen blijven bereikbaar. |
 | 54 | Maak herinneringen persoonlijk | Open | Laat tijd, trainingsdagen en stille uren kiezen. Sla een herinnering over na een afgeronde training en test de overgang naar zomertijd. |
 | 55 | Laat voeding gisteren corrigeren | Gebouwd | Kies in Voeding een eerdere datum en bewerk dezelfde dagregistratie. |
 | 56 | Toon meerdere lichaamsmetingen als trend | Gebouwd | Kies een lichaamsmeting en periode of vergelijk twee eigen foto's. Een actieve coach krijgt alleen toegang tot foto's die je expliciet deelt. |

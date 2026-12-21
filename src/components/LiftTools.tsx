@@ -2,13 +2,22 @@
 import { useEffect, useState } from "react";
 import { ChevronDown, SlidersHorizontal } from "lucide-react";
 import { suggestProgression } from "@/lib/progression";
+import { calcPlates, readInventory, type Inventory } from "@/lib/plates";
+import { readGear, type Place } from "@/lib/gear";
+import { PlateCalculator } from "./PlateCalculator";
 import { warmups } from "@/lib/liftTools";
 import type { SetRow } from "@/lib/setEntry";
 import { useLang } from "./LangProvider";
 import { LiftHistory } from "./LiftHistory";
 import { useUnit } from "./UnitProvider";
 
-export type LiftPrefs = { note?: string; step?: number; top?: boolean; ratios?: string };
+export type LiftPrefs = {
+  plates?: boolean;
+  note?: string;
+  step?: number;
+  top?: boolean;
+  ratios?: string;
+};
 export function LiftTools({
   owner,
   exerciseId,
@@ -43,7 +52,26 @@ export function LiftTools({
   const work = rows.filter((s) => s.setType === "normal");
   const first = Number(work[0]?.weight || 0);
   const ratios = prefs.ratios ?? "40 60 80";
-  const warm = warmups(first, step, ratios);
+  const [inventory, setInventory] = useState<Inventory>();
+  const [place, setPlace] = useState<Place>("gym");
+  const [config, setConfig] = useState(false);
+  function refreshInventory() {
+    let where: Place = "gym";
+    try {
+      where = readGear(localStorage.getItem("gym-gear:" + owner)).place;
+    } catch {}
+    setPlace(where);
+    setInventory(readInventory(unit, where, owner));
+  }
+  const warm = warmups(first, step, ratios, prefs.plates ? inventory : undefined);
+  const existing = rows.filter((s) => s.setType === "warmup").map((s) => Number(s.weight));
+  const pending = warm.filter((s) => !existing.includes(Number(s.weight)));
+  const workPossible =
+    !inventory ||
+    !prefs.plates ||
+    (first >= inventory.bar &&
+      first <= 10000 &&
+      calcPlates(first, inventory.bar, inventory.plates, inventory.limits).achievable === first);
   const high = Number(target?.split("-").at(-1));
   const amount = planned ?? work.length;
   const advice =
@@ -66,7 +94,10 @@ export function LiftTools({
       <button
         type="button"
         className="lift-tools-toggle"
-        onClick={() => setOpen(!open)}
+        onClick={() => {
+          if (!open) refreshInventory();
+          setOpen(!open);
+        }}
         aria-expanded={open}
       >
         <SlidersHorizontal size={15} />
@@ -154,31 +185,99 @@ export function LiftTools({
                   onChange={(e) => change({ ratios: e.target.value })}
                 />
               </label>
+              <label className="flex min-h-11 items-center gap-2 font-semibold">
+                <input
+                  type="checkbox"
+                  className="size-5 accent-primary"
+                  checked={!!prefs.plates}
+                  onChange={(e) => {
+                    refreshInventory();
+                    change({ plates: e.target.checked });
+                  }}
+                />
+                {en ? "Use my bar and plates" : "Gebruik mijn stang en schijven"}
+              </label>
+              {prefs.plates && inventory && (
+                <div className="rounded-xl bg-canvas p-3">
+                  <button
+                    type="button"
+                    className="min-h-11 text-left font-semibold text-primary"
+                    onClick={() => setConfig(true)}
+                  >
+                    {place === "home" ? (en ? "Home" : "Thuis") : en ? "Gym" : "Fitness"} ·{" "}
+                    {en ? "Bar" : "Stang"} {inventory.bar} {unit} · {en ? "Edit" : "Wijzig"}
+                  </button>
+                  <p className="text-xs text-muted">
+                    {en
+                      ? "Per side, rounded down to available pairs"
+                      : "Per kant, naar beneden afgerond met je beschikbare paren"}
+                  </p>
+                  {warm.map((row) => {
+                    const load = calcPlates(
+                      Number(row.weight),
+                      inventory.bar,
+                      inventory.plates,
+                      inventory.limits,
+                    );
+                    return (
+                      <div
+                        key={row.weight}
+                        className="flex flex-wrap justify-between gap-2 border-b border-line py-2 tabular-nums"
+                      >
+                        <strong>
+                          {row.weight} {unit}
+                        </strong>
+                        <span>
+                          {load.perSide.map((p) => p.count + " × " + p.plate).join(" + ") ||
+                            (en ? "Bar only" : "Alleen stang")}
+                        </span>
+                      </div>
+                    );
+                  })}
+                  {!!first && !workPossible && (
+                    <p className="py-2 text-warning">
+                      {en
+                        ? "Your work weight cannot be loaded with this inventory. It will stay unchanged."
+                        : "Je werkgewicht past niet op deze stang met deze schijven. Het blijft ongewijzigd."}
+                    </p>
+                  )}
+                </div>
+              )}
               <p className="text-muted">
                 {!first
                   ? en
                     ? "Enter your first work weight."
                     : "Vul je eerste werkgewicht in."
                   : !warm.length
-                    ? en
-                      ? "Use increasing percentages below 100."
-                      : "Kies oplopende percentages onder 100."
-                    : (en ? "Rounded to" : "Afgerond op") +
-                      " " +
-                      step +
-                      " " +
-                      unit +
-                      " · " +
-                      warm.map((s) => s.weight).join(" → ") +
-                      " " +
-                      unit}
+                    ? prefs.plates
+                      ? en
+                        ? "No warm-ups fit. Check your percentages and bar."
+                        : "Geen passende opwarmsets. Controleer je percentages en stang."
+                      : en
+                        ? "Use increasing percentages below 100."
+                        : "Kies oplopende percentages onder 100."
+                    : !pending.length
+                      ? en
+                        ? "These warm-ups are already in your workout."
+                        : "Deze opwarming staat al in je training."
+                      : prefs.plates
+                        ? null
+                        : (en ? "Rounded to" : "Afgerond op") +
+                          " " +
+                          step +
+                          " " +
+                          unit +
+                          " · " +
+                          pending.map((s) => s.weight).join(" → ") +
+                          " " +
+                          unit}
               </p>
               <button
                 type="button"
-                disabled={!warm.length}
+                disabled={!pending.length}
                 className="btn-ghost w-full"
                 onClick={() => {
-                  add(warm);
+                  add(pending);
                   setOpen(false);
                   setMessage(en ? "Warm-ups added" : "Opwarming toegevoegd");
                 }}
@@ -188,6 +287,15 @@ export function LiftTools({
             </>
           )}
         </div>
+      )}
+      {config && (
+        <PlateCalculator
+          initial={first || null}
+          onClose={() => {
+            refreshInventory();
+            setConfig(false);
+          }}
+        />
       )}
       {message && (
         <p role="status" className="p-2 text-center text-xs text-success">

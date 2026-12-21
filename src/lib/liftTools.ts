@@ -1,3 +1,4 @@
+import { calcPlates, type Inventory } from "./plates";
 import { extraSet, type SetRow } from "./setEntry";
 
 export function swapRows(rows: SetRow[]) {
@@ -26,7 +27,7 @@ export function copyForward(rows: SetRow[], index: number, field: ApplyField) {
   );
 }
 
-export function warmups(weight: number, step: number, percentages: string) {
+export function warmups(weight: number, step: number, percentages: string, inventory?: Inventory) {
   const ratios = percentages
     .trim()
     .split(/[ ,;/]+/)
@@ -42,7 +43,12 @@ export function warmups(weight: number, step: number, percentages: string) {
     return [];
   const weights = [
     ...new Set(
-      ratios.map((n) => Math.round(Math.round((weight * n) / 100 / step) * step * 100) / 100),
+      ratios.map((n) => {
+        const requested = (weight * n) / 100;
+        if (!inventory) return Math.round(Math.round(requested / step) * step * 100) / 100;
+        if (requested < inventory.bar || requested > 10000) return 0;
+        return calcPlates(requested, inventory.bar, inventory.plates, inventory.limits).achievable;
+      }),
     ),
   ].filter((w) => w > 0 && w < weight);
   return weights.map((w) => ({ ...extraSet([]), weight: String(w), setType: "warmup" as const }));

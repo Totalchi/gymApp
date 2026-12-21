@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
-import { calcPlates, DEFAULT_PLATES, LB_PLATES } from "@/lib/plates";
+import { readInventory, calcPlates, DEFAULT_PLATES, LB_PLATES } from "@/lib/plates";
 import { useGear, LocationGear } from "./LocationGear";
 import { owner } from "@/lib/device";
 import { useUnit } from "./UnitProvider";
@@ -46,26 +46,12 @@ export function PlateCalculator({
   useEffect(() => {
     const el = dialog.current!;
     el.showModal();
-    try {
-      setBar(bars[0]);
-      setLimits({});
-      setPlates(all);
-      const pref = JSON.parse(
-        localStorage.getItem(prefKey + ":" + account) ??
-          (gear.place === "gym" ? localStorage.getItem("gymapp-plates-" + unit) : null) ??
-          "null",
-      );
-      if (pref && bars.includes(pref.bar) && Array.isArray(pref.plates)) {
-        setBar(pref.bar);
-        setLimits(pref.limits ?? {});
-        const saved = all.filter((p) => pref.plates.includes(p));
-        if (saved.length) setPlates(saved);
-      }
-    } catch {}
+    const stored = readInventory(unit, gear.place, account);
+    setBar(stored.bar);
+    setLimits(stored.limits);
+    setPlates(stored.plates);
     return () => el.close();
-    // Only the unit changes the list of bars and plates.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prefKey, account]);
+  }, [prefKey, account, gear.place, unit]);
   function configure(nextBar: number, nextPlates: number[], inventory = limits) {
     setBar(nextBar);
     setLimits(inventory);

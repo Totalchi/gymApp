@@ -174,6 +174,17 @@ Pas na 0029 de migraties in [supabase/migrations](supabase/migrations) op volgor
 - 0031 ondersteunt doelen, schema’s uit afgeronde trainingen en de keuze tussen weekplanning en rotatie. De volgorde van dagen en oefeningen wordt per lijst in één transactie opgeslagen.
 - 0032 gebruikt een nieuwe privébucket. De migratie stopt bij oude bestanden of openbare fotoverwijzingen. Migreer die eerst via de Storage API en controleer de verwijzingen. Voor een nieuwe foto maakt de browser een jpg-kopie van maximaal 2048 pixels aan de langste zijde. Alleen die kopie wordt verstuurd. De browser moet het gekozen beeldformaat kunnen openen. Nieuwe foto’s worden via een aangemelde aanvraag opgehaald. Een coach heeft een actieve relatie en toestemming per foto nodig.
 
+### Weekplanning en trainingsvergelijking
+
+Pas na 0032 ook [0033_routine_calendar.sql](supabase/migrations/0033_routine_calendar.sql) toe. Alleen de eigenaar van een schema kan de datumwijzigingen zien en aanpassen. Elke opslag controleert de huidige versie en berekent de getoonde wijzigingen opnieuw. Een verouderd voorbeeld vereist herladen.
+
+- Open **Vandaag → Plannen en vergelijken**. De week begint op maandag volgens de tijd in Brussel. Een vaste training telt als uitgevoerd bij dezelfde trainingsdag op dezelfde datum. Vrije trainingen en rotaties tellen mee voor het totaal.
+- De planner stelt een vrije datum voor. Je kiest één sessie of ook de latere open trainingen van dat schema in dezelfde week. Het gaat om gemiste momenten van de afgelopen zeven dagen en komende trainingen tot dertien dagen vooruit. Schuif tot veertien dagen na de oorspronkelijke datum. Er wordt niets automatisch verplaatst. De laatste wijziging per schema is terug te draaien zolang geen betrokken training is gestart of voltooid en er geen datumconflict is.
+- Wijzigingen vragen verbinding. Synchroniseer eerst je trainingen. De offline lijst bevat de onderliggende trainingsdagen. Bij het wijzigen van vaste weekdagen kunnen eerdere uitzonderingen buiten de huidige planning vallen.
+- Vergelijk 7 of 28 dagen tot en met vandaag met de voorgaande periode. Alleen uitgevoerde werksets tellen. Het gemiddelde gewicht is het werkvolume gedeeld door de herhalingen met positief gewicht. Bij eenzijdige oefeningen tellen beide kanten. Extra reps worden alleen vergeleken voor dezelfde oefening, hetzelfde opgeslagen gewicht en dezelfde instelling voor eenzijdige uitvoering.
+- Bij **Gebruik mijn stang en schijven** wordt elk opwarmgewicht naar beneden afgerond op de beschikbare paren. Een percentage onder het stanggewicht valt weg. De limieten blijven lokaal per account, locatie en eenheid. Na de laatste gewone set kun je hetzelfde gewicht met één herhaling meer of minder direct loggen.
+- Via **Meer → Menu aanpassen** kun je snelkoppelingen op dit toestel per account vastzetten en verbergen. **Herstel standaard** zet het menu terug.
+
 ### Offline trainen
 
 Pas na 0028 ook [0029_offline_training.sql](supabase/migrations/0029_offline_training.sql) toe vóór het publiceren van deze versie. De nieuwe functie gebruikt de bestaande opslagfunctie en bewaart de ontvangstbevestiging in dezelfde transactie. Een herhaalde verzending met dezelfde bevestiging maakt geen nieuwe sessie aan. Bij een afwijkende bevestiging blijft de lokale kopie beschikbaar.
@@ -186,6 +197,7 @@ Vernieuw na een wijziging van de gewichtseenheid ook de offline gegevens op elk 
 - De service worker bewaart alleen de openbare trainingspagina en statische bestanden in Cache Storage. De server controleert de ingelogde gebruiker bij iedere upload. Automatisch opgeslagen concepten kunnen een afgeronde sessie niet opnieuw openen.
 
 - Open bij een wachtende training **Bekijk sets of maak een back-up**. Bewaar de JSON privé en kies **Back-up terugzetten** op het toestel met hetzelfde account. Een kopie bevat alleen deze training.
+- **Account en toestelopslag** toont een gedeeltelijk accountkenmerk en, indien beschikbaar, een schatting van het opslaggebruik van deze website. De optie om de lokale download te wissen verwijdert alleen de kopie van oefeningen, schema’s en recente sets voor dit account. De app downloadt ze bij een volgend online bezoek opnieuw. Bij open of wachtende trainingen is deze actie geblokkeerd. Controleer de wachtrij vóór een toestelwissel.
 - Controleer de [voortgang van alle 61 verbeterpunten](ROADMAP.md) voor de overige functies en beperkingen.
 
 ### Mobiele controles met testgegevens

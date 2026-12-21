@@ -53,3 +53,35 @@ export function calcPlates(
     achievable,
   };
 }
+
+export type Inventory = { bar: number; plates: number[]; limits: Record<number, number> };
+export function inventoryFor(unit: "kg" | "lb", raw: string | null): Inventory {
+  const all = unit === "kg" ? DEFAULT_PLATES : LB_PLATES;
+  const bars = unit === "kg" ? [20, 15, 10, 7, 0] : [45, 35, 25, 15, 0];
+  const fallback = { bar: bars[0], plates: all, limits: {} };
+  try {
+    const input = JSON.parse(raw ?? "null");
+    if (!bars.includes(input?.bar) || !Array.isArray(input?.plates)) return fallback;
+    const plates = all.filter((p) => input.plates.includes(p));
+    if (!plates.length) return fallback;
+    const limits: Record<number, number> = {};
+    for (const p of all) {
+      const n = input.limits?.[p];
+      if (Number.isInteger(n) && n >= 0 && n <= 20) limits[p] = n;
+    }
+    return { bar: input.bar, plates, limits };
+  } catch {
+    return fallback;
+  }
+}
+export function readInventory(unit: "kg" | "lb", place: "gym" | "home", account: string) {
+  try {
+    return inventoryFor(
+      unit,
+      localStorage.getItem("gymapp-plates-" + unit + ":" + place + ":" + account) ??
+        (place === "gym" ? localStorage.getItem("gymapp-plates-" + unit) : null),
+    );
+  } catch {
+    return inventoryFor(unit, null);
+  }
+}

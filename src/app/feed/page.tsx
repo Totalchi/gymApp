@@ -1,3 +1,4 @@
+import { volumeOf } from "@/lib/training";
 import { MessageCircle, Trophy, Users } from "lucide-react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
@@ -25,7 +26,9 @@ export default async function FeedPage() {
     supabase.auth.getUser(),
     supabase
       .from("workout_sessions")
-      .select("id, user_id, day_name, performed_at, duration_seconds, pr_count, workout_sets(weight, reps, exercise_name, unilateral, completed)")
+      .select(
+        "id, user_id, day_name, performed_at, duration_seconds, pr_count, workout_sets(weight, reps, exercise_name, unilateral, completed, set_type)",
+      )
       .eq("shared", true)
       .not("completed_at", "is", null)
       .order("performed_at", { ascending: false })
@@ -60,7 +63,8 @@ export default async function FeedPage() {
   }
 
   const commentCount: Record<string, number> = {};
-  for (const c of comments ?? []) commentCount[c.session_id] = (commentCount[c.session_id] ?? 0) + 1;
+  for (const c of comments ?? [])
+    commentCount[c.session_id] = (commentCount[c.session_id] ?? 0) + 1;
 
   return (
     <>
@@ -78,7 +82,7 @@ export default async function FeedPage() {
 
         {sessions.length === 0 ? (
           <EmptyState
-            icon={<Users size={32}/>}
+            icon={<Users size={32} />}
             title={t("feed.empty")}
             action={
               <Link href="/people" className="btn-primary inline-block px-5 py-2.5 text-sm">
@@ -89,14 +93,19 @@ export default async function FeedPage() {
         ) : (
           <div className="space-y-4">
             {sessions.map((s) => {
-              const sets = (s.workout_sets ?? []).filter(set=>set.completed) as {
+              const sets = (s.workout_sets ?? []).filter((set) => set.completed) as {
                 weight: number | null;
                 reps: number | null;
                 exercise_name: string | null;
                 unilateral: boolean | null;
+                set_type: string | null;
               }[];
-              const volume = sets.reduce((n, x) => n + (x.weight ?? 0) * (x.reps ?? 0) * (x.unilateral ? 2 : 1), 0);
-              const exNames = [...new Set(sets.map((x) => x.exercise_name).filter(Boolean))].slice(0, 4);
+              const volume = volumeOf(sets);
+              const work = volumeOf(sets.filter((r) => r.set_type !== "warmup"));
+              const exNames = [...new Set(sets.map((x) => x.exercise_name).filter(Boolean))].slice(
+                0,
+                4,
+              );
               const p = profById.get(s.user_id);
               const initial = nameOf(p).replace("@", "").charAt(0).toUpperCase();
               const durationMin = s.duration_seconds ? Math.round(s.duration_seconds / 60) : null;
@@ -111,7 +120,10 @@ export default async function FeedPage() {
                       {initial}
                     </Link>
                     <div className="min-w-0">
-                      <Link href={`/u/${s.user_id}`} className="truncate font-medium hover:text-primary">
+                      <Link
+                        href={`/u/${s.user_id}`}
+                        className="truncate font-medium hover:text-primary"
+                      >
                         {nameOf(p)}
                       </Link>
                       <p className="text-xs text-faint">
@@ -129,12 +141,21 @@ export default async function FeedPage() {
                       <p className="font-semibold">{s.day_name ?? "Workout"}</p>
                       {prCount > 0 && (
                         <span className="rounded-full bg-amber-400/15 px-2 py-0.5 text-xs font-semibold text-amber-400 ring-1 ring-amber-400/30">
-                          <Trophy aria-hidden="true" size={18} className="inline-block align-text-bottom"/> {prCount} {prCount === 1 ? t("feed.pr") : t("feed.prs")}
+                          <Trophy
+                            aria-hidden="true"
+                            size={18}
+                            className="inline-block align-text-bottom"
+                          />{" "}
+                          {prCount} {prCount === 1 ? t("feed.pr") : t("feed.prs")}
                         </span>
                       )}
                     </div>
                     <p className="mt-0.5 text-sm text-muted">
-                      {sets.length} {t("hist.sets")} · {Math.round(volume).toLocaleString()} kg
+                      {sets.length} {t("hist.sets")} ·{" "}
+                      {lang === "en" ? "Work volume" : "Werkvolume"}{" "}
+                      {work.toLocaleString(loc, { maximumFractionDigits: 1 })} kg ·{" "}
+                      {lang === "en" ? "Total volume" : "Totaalvolume"}{" "}
+                      {volume.toLocaleString(loc, { maximumFractionDigits: 1 })} kg
                       {durationMin ? ` · ⏱ ${durationMin} ${t("hist.min")}` : ""}
                     </p>
                     {exNames.length > 0 && (
@@ -148,8 +169,16 @@ export default async function FeedPage() {
                       liked={!!likedByMe[s.id]}
                       count={likeCount[s.id] ?? 0}
                     />
-                    <Link href={`/w/${s.id}`} className="flex items-center gap-1 text-muted hover:text-primary">
-                      <MessageCircle aria-hidden="true" size={18} className="inline-block align-text-bottom"/> {commentCount[s.id] ?? 0}
+                    <Link
+                      href={`/w/${s.id}`}
+                      className="flex items-center gap-1 text-muted hover:text-primary"
+                    >
+                      <MessageCircle
+                        aria-hidden="true"
+                        size={18}
+                        className="inline-block align-text-bottom"
+                      />{" "}
+                      {commentCount[s.id] ?? 0}
                     </Link>
                   </div>
                 </article>

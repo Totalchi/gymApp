@@ -207,3 +207,30 @@ export async function saveSeparate(job: Queued) {
   notify();
   await drain();
 }
+
+// Clear only the downloadable catalogue for this account. Never delete drafts or queued jobs.
+export async function removeDownload(expected: string) {
+  if (!expected || expected !== owner()) throw Error("Account changed");
+  if (preparing) await preparing.catch(() => {});
+  const db = await open();
+  return new Promise<boolean>((resolve, reject) => {
+    const tx = db.transaction(["queue", "kits"], "readwrite");
+    const jobs = tx.objectStore("queue").getAll();
+    let removed = false;
+    jobs.onsuccess = () => {
+      if (
+        owner() !== expected ||
+        jobs.result.some((job: Queued) => job.owner === expected) ||
+        drafts().length
+      )
+        return;
+      tx.objectStore("kits").delete(expected);
+      removed = true;
+    };
+    tx.onabort = () => reject(tx.error);
+    tx.oncomplete = () => {
+      if (removed) notify();
+      resolve(removed);
+    };
+  });
+}

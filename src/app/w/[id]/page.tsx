@@ -1,3 +1,4 @@
+import { volumeOf } from "@/lib/training";
 import { Dumbbell, MessageCircle } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
@@ -13,11 +14,7 @@ function nameOf(p?: { display_name: string | null; username: string | null }) {
   return p?.display_name || (p?.username ? `@${p.username}` : "Atleet");
 }
 
-export default async function WorkoutDetailPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+export default async function WorkoutDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const supabase = await createClient();
   const {
@@ -36,7 +33,8 @@ export default async function WorkoutDetailPage({
   const { data: sets } = await supabase
     .from("workout_sets")
     .select("*")
-    .eq("session_id", id).eq("completed",true)
+    .eq("session_id", id)
+    .eq("completed", true)
     .order("position")
     .order("set_number");
   const setRows = (sets ?? []) as WorkoutSet[];
@@ -73,10 +71,7 @@ export default async function WorkoutDetailPage({
     .eq("id", session.user_id)
     .maybeSingle();
 
-  const { data: likes } = await supabase
-    .from("likes")
-    .select("user_id")
-    .eq("session_id", id);
+  const { data: likes } = await supabase.from("likes").select("user_id").eq("session_id", id);
   const likeCount = (likes ?? []).length;
   const likedByMe = (likes ?? []).some((l) => l.user_id === user?.id);
 
@@ -86,7 +81,9 @@ export default async function WorkoutDetailPage({
     .eq("session_id", id)
     .order("created_at");
   const comments = commentsData ?? [];
-  const commenterIds = [...new Set([...comments.map((c) => c.user_id), user?.id].filter(Boolean) as string[])];
+  const commenterIds = [
+    ...new Set([...comments.map((c) => c.user_id), user?.id].filter(Boolean) as string[]),
+  ];
   const { data: cProfs } = await supabase
     .from("profiles")
     .select("id, display_name, username")
@@ -100,7 +97,8 @@ export default async function WorkoutDetailPage({
   }));
   const currentUserName = user ? nameOf(cProfById.get(user.id)) : "Atleet";
 
-  const volume = setRows.reduce((n, s) => n + (s.weight ?? 0) * (s.reps ?? 0) * (s.unilateral ? 2 : 1), 0);
+  const volume = volumeOf(setRows);
+  const work = volumeOf(setRows.filter((r) => r.set_type !== "warmup"));
 
   return (
     <>
@@ -115,7 +113,10 @@ export default async function WorkoutDetailPage({
             href={`/u/${session.user_id}`}
             className="flex h-10 w-10 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-fg"
           >
-            {nameOf(owner ?? undefined).replace("@", "").charAt(0).toUpperCase()}
+            {nameOf(owner ?? undefined)
+              .replace("@", "")
+              .charAt(0)
+              .toUpperCase()}
           </Link>
           <div>
             <Link href={`/u/${session.user_id}`} className="font-medium hover:text-primary">
@@ -134,14 +135,26 @@ export default async function WorkoutDetailPage({
 
         <h1 className="text-2xl font-bold">{session.day_name ?? "Workout"}</h1>
         <p className="mb-4 text-sm text-muted">
-          {setRows.length} {t("hist.sets")} · {Math.round(volume).toLocaleString()} kg
-          {session.duration_seconds ? ` · ⏱ ${Math.round(session.duration_seconds / 60)} ${t("hist.min")}` : ""}
+          {setRows.length} {t("hist.sets")} · {lang === "en" ? "Work volume" : "Werkvolume"}{" "}
+          {work.toLocaleString(loc, { maximumFractionDigits: 1 })} kg ·{" "}
+          {lang === "en" ? "Total volume" : "Totaalvolume"}{" "}
+          {volume.toLocaleString(loc, { maximumFractionDigits: 1 })} kg
+          {session.duration_seconds
+            ? ` · ⏱ ${Math.round(session.duration_seconds / 60)} ${t("hist.min")}`
+            : ""}
         </p>
 
         {/* Like + comment-teller */}
         <div className="mb-5 flex items-center gap-4 border-y border-line py-3 text-sm">
           <LikeButton sessionId={id} liked={likedByMe} count={likeCount} />
-          <span className="flex items-center gap-1 text-muted"><MessageCircle aria-hidden="true" size={18} className="inline-block align-text-bottom"/> {comments.length}</span>
+          <span className="flex items-center gap-1 text-muted">
+            <MessageCircle
+              aria-hidden="true"
+              size={18}
+              className="inline-block align-text-bottom"
+            />{" "}
+            {comments.length}
+          </span>
         </div>
 
         {/* Oefeningen (alleen-lezen) */}
@@ -153,7 +166,13 @@ export default async function WorkoutDetailPage({
                   {g.image ? (
                     <Image src={g.image} alt={g.name} fill sizes="36px" className="object-cover" />
                   ) : (
-                    <div className="flex h-full w-full items-center justify-center text-sm"><Dumbbell aria-hidden="true" size={18} className="inline-block align-text-bottom"/></div>
+                    <div className="flex h-full w-full items-center justify-center text-sm">
+                      <Dumbbell
+                        aria-hidden="true"
+                        size={18}
+                        className="inline-block align-text-bottom"
+                      />
+                    </div>
                   )}
                 </div>
                 <h2 className="font-semibold">{g.name}</h2>
@@ -161,9 +180,7 @@ export default async function WorkoutDetailPage({
               <div className="space-y-1 text-sm">
                 {g.sets.map((s, i) => (
                   <div key={i} className="flex items-center gap-3 text-muted">
-                    <span className="w-5 text-faint">
-                      {s.set_type === "warmup" ? "W" : i + 1}
-                    </span>
+                    <span className="w-5 text-faint">{s.set_type === "warmup" ? "W" : i + 1}</span>
                     <span className="tabular-nums">
                       {s.weight ?? "—"} kg × {s.reps ?? "—"}
                     </span>

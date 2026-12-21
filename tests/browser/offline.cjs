@@ -135,6 +135,12 @@ const assert = require("node:assert/strict");
     await page.getByText("Bekijk sets of maak een back-up").click();
     await page.getByText("mid offline test").waitFor();
     const download = page.waitForEvent("download");
+    await page.getByText("Account en toestelopslag").click();
+    assert.equal(
+      await page.getByRole("button", { name: "Lokale download wissen" }).isDisabled(),
+      true,
+    );
+    await page.getByText("Account en toestelopslag").click();
     await page.getByText("Back-up opslaan").click();
     const buffer = await require("node:fs/promises").readFile(await (await download).path());
     const data = JSON.parse(buffer);
@@ -192,6 +198,13 @@ const assert = require("node:assert/strict");
     await page.getByText("Teruggezet in de wachtrij.").waitFor();
     await page.getByText("Op dit toestel bewaard", { exact: true }).waitFor({ state: "hidden" });
     assert.equal((await get()).length, 2);
+    await page.getByText("Account en toestelopslag").click();
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.getByRole("button", { name: "Lokale download wissen" }).click();
+    await page.getByText("Naar Vandaag", { exact: true }).first().waitFor();
+    await page.goto(url + "/dashboard", { waitUntil: "networkidle" });
+    await page.getByText("Klaar voor offline trainen").waitFor();
+    console.log("Download removal blocked while queued, then removed and refreshed");
     console.log("Backup, wrong account, duplicate and replay passed");
     console.log(
       "Two sessions auto-synced after cold start",

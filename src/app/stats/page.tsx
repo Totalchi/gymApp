@@ -180,6 +180,19 @@ export default async function StatsPage({
           </a>
         </div>
 
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-surface px-4 py-2 text-sm">
+          <span className="text-muted">
+            {lang === "en"
+              ? "Total volume includes warm-ups."
+              : "Totaalvolume is inclusief opwarmsets."}
+          </span>
+          <a
+            className="inline-flex min-h-11 items-center font-semibold text-primary"
+            href="/planning#compare"
+          >
+            {lang === "en" ? "Compare work volume" : "Werkvolume vergelijken"} →
+          </a>
+        </div>
         {/* Kalender */}
         <section className="mb-6 card-flat p-5">
           <h2 className="mb-3 font-semibold">{t("stats.calendar")}</h2>

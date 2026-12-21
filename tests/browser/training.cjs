@@ -89,8 +89,20 @@ const assert = require("node:assert/strict");
     await field("weight-0-0", "81.25");
     await lift.getByPlaceholder("Stoel 4, rugsteun 2").fill("Stoel 6");
 
+    await page.evaluate(() =>
+      localStorage.setItem(
+        "gymapp-plates-kg:gym:test-user",
+        JSON.stringify({ bar: 20, plates: [20, 15], limits: { 20: 1, 15: 1 } }),
+      ),
+    );
+    await lift.getByLabel("Gebruik mijn stang en schijven").check();
+    await lift.getByText("1 × 20", { exact: true }).waitFor();
+    await lift.getByText("20 kg", { exact: true }).first().waitFor();
+    await lift.getByText(/Je werkgewicht past niet/).waitFor();
     await tap("Opwarmreeks toevoegen");
-    await page.getByText("0/15 sets", { exact: true }).waitFor();
+    await field("weight-0-0", "20");
+    assert.match(await page.locator("#entry-0-1").innerText(), /60 kg/);
+    await page.getByText("0/14 sets", { exact: true }).waitFor();
     await tap("Ongedaan maken", page);
     await tap("Training pauzeren", page);
     await page.waitForTimeout(1750);
@@ -127,6 +139,55 @@ const assert = require("node:assert/strict");
     await page.setViewportSize({ width: 320, height: 680 });
     await assertWidth();
     console.log("PASS copy and undo, step, notes, warmups, pause, focus and switch after reload");
+    await tap("Nog eens loggen · 80 kg × 10");
+    await page.getByText("2/13 sets", { exact: true }).waitFor();
+    await tap("Ongedaan maken", page);
+    await page.getByText("1/12 sets", { exact: true }).waitFor();
+    await shot("/menu", "logout-check");
+    await tap("Menu aanpassen", page);
+    await tap("Vastzetten · Jouw week", page);
+    await tap("Verbergen · Voeding", page);
+    await tap("Bekijk menu", page);
+    await page.reload({ waitUntil: "networkidle" });
+    await page.getByText("Vastgezet", { exact: true }).waitFor();
+    assert.equal(await page.locator('a[href="/nutrition"]').count(), 0);
+    await assertWidth();
+    await tap("Menu aanpassen", page);
+    await tap("Herstel standaard", page);
+    await tap("Bekijk menu", page);
+    await page.locator('a[href="/nutrition"]').waitFor();
+    console.log("Pinned and hidden modules persisted, defaults restored");
+    await tap("Uitloggen", page);
+    await page.getByText(/onafgewerkt/).waitFor();
+    await tap("Annuleren", page);
+    console.log("Inventory preview, adjacent reps, undo and sign-out warning passed");
+    await shot("/planning", "calendar");
+    await assertWidth();
+    await page.getByRole("button", { name: /Full body test.*Verschuif/ }).click();
+    const modal = page.locator("#change-plan");
+    await modal.getByLabel("Ook de rest van die week").check();
+    await modal.getByLabel("Alleen deze training").check();
+    const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Brussels" }).format(
+      new Date(),
+    );
+    await modal.locator("input[type=date]").fill(today);
+    await assertWidth();
+    await tap("Wijzigingen opslaan", modal);
+    await page.getByText(/Datums aangepast/).waitFor();
+    await page.reload({ waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "Verschuif Full body test · " + today }).waitFor();
+    await page
+      .getByRole("button", { name: /Laatste verschuiving terugdraaien · Full body/ })
+      .click();
+    await tap("Datums herstellen", modal);
+    await page.getByText("Oorspronkelijke datums hersteld.").waitFor();
+    await page.reload({ waitUntil: "networkidle" });
+    await page.getByRole("button", { name: /Full body test.*Verschuif/ }).waitFor();
+    await page.getByRole("link", { name: "28 dagen", exact: true }).click();
+    await page.waitForURL(/span=28/);
+    await assertWidth();
+    assert.ok((await page.locator('#compare a[href^="/workout/"]').count()) > 0);
+    console.log("Mobile calendar, preview, move, undo, persistence and period links passed");
     await shot("/history?q=bankdrukken&days=90&state=done", "lift-history");
     await assertWidth();
     await page.locator('a[href="/workout/s0/done"]').first().waitFor();

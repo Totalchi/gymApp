@@ -210,7 +210,9 @@ export default async function BodyPage({
         )}
 
         {/* Progressiefoto's */}
-        <h2 className="mb-2 mt-8 font-semibold">{t("photos.title")}</h2>
+        <h2 id="photos" className="mb-2 mt-8 scroll-mt-24 font-semibold">
+          {t("photos.title")}
+        </h2>
         {params.upload === "failed" && (
           <p role="alert" className="mb-2 text-warning">
             {lang === "en"

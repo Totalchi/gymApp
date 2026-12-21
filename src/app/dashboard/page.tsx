@@ -1,3 +1,4 @@
+import { calendar, type Exceptions } from "@/lib/calendar";
 import { nextDay } from "@/lib/targets";
 import { allPages } from "@/lib/pages";
 import { displayKg } from "@/lib/units";
@@ -26,6 +27,7 @@ import { DAY_TYPE_LABELS, type DayType } from "@/lib/types";
 
 interface RoutineRow {
   rotate_days?: boolean;
+  created_at?: string;
   id: string;
   name: string;
   description: string | null;
@@ -142,7 +144,7 @@ export default async function DashboardPage() {
   const now = new Date();
   const today = gymDay(now);
   const week = trainingWeek(today);
-  const todayIdx = week.indexOf(today);
+
   const [
     { data: routines },
     { data: folders },
@@ -150,6 +152,7 @@ export default async function DashboardPage() {
     { data: profile },
     { data: totalsRows },
     { data: active },
+    { data: changes, error: calendarError },
   ] = await Promise.all([
     supabase
       .from("routines")
@@ -184,6 +187,7 @@ export default async function DashboardPage() {
       .order("performed_at", { ascending: false })
       .limit(1)
       .maybeSingle(),
+    supabase.from("routine_calendar").select("routine_id,moves"),
   ]);
   const isCoach = profile?.role === "coach";
   const dates = (sessions ?? []).map((s) => gymDay(s.performed_at));
@@ -232,7 +236,21 @@ export default async function DashboardPage() {
   const plans = all
     .filter((r) => !r.rotate_days)
     .flatMap((r) => r.routine_days.map((d) => ({ ...d, routine: r })));
-  const scheduled = plans.filter((d) => d.weekday === todayIdx);
+  const dated = all.flatMap((r) =>
+    calendar(
+      { ...r, created_at: r.created_at ? gymDay(r.created_at) : undefined },
+      (changes as Exceptions[] | null)?.find((row) => row.routine_id === r.id)?.moves,
+      [],
+      today,
+    ).filter((e) => week.includes(e.date)),
+  );
+  const onDate = (when: string) =>
+    plans.filter((d) =>
+      d.day_type === "rest"
+        ? d.weekday === week.indexOf(when)
+        : dated.some((e) => e.day === d.id && e.date === when),
+    );
+  const scheduled = onDate(today);
   const doneToday = new Set(sessions?.filter((_, i) => dates[i] === today).map((s) => s.day_id));
   const upcoming = scheduled.filter(
     (d) => d.day_type !== "rest" && d.id !== active?.day_id && !doneToday.has(d.id),
@@ -314,6 +332,13 @@ export default async function DashboardPage() {
           {firstName && ", " + firstName}
         </h1>
         <OfflineAccess />
+        {calendarError && (
+          <p role="alert" className="mb-3 text-sm text-warning">
+            {lang === "en"
+              ? "Changes could not be loaded. Showing your usual weekdays."
+              : "Wijzigingen konden niet laden. Je ziet de vaste weekdagen."}
+          </p>
+        )}
         <div className="grid gap-4 md:grid-cols-[1.4fr_1fr]">
           <section className="training-hero">
             <WeightArt />
@@ -358,9 +383,9 @@ export default async function DashboardPage() {
               </Link>
             </div>
             <div className="my-3 grid grid-cols-7 gap-1">
-              {week.map((date, i) => {
+              {week.map((date) => {
                 const session = sessions?.[dates.indexOf(date)];
-                const day = plans.find((d) => d.weekday === i && d.day_type !== "rest");
+                const day = onDate(date).find((d) => d.day_type !== "rest");
                 const d = new Date(date);
                 const content = (
                   <>
@@ -412,6 +437,13 @@ export default async function DashboardPage() {
                 {t("nav.stats")} →
               </Link>
             </div>
+            <Link
+              href="/planning"
+              className="mt-3 flex min-h-11 items-center justify-between rounded-xl bg-primary/10 px-3 text-sm font-semibold text-primary"
+            >
+              <span>{lang === "en" ? "Plan & compare" : "Plannen en vergelijken"}</span>
+              <span aria-hidden="true">→</span>
+            </Link>
           </section>
         </div>
         {upcoming.slice(active ? 0 : 1).map((d) => (

@@ -118,7 +118,7 @@ export function SetEditor({
   onAdd: () => void;
   onRemove: (si: number) => void;
   onWarmup: () => void;
-  onRepeat: () => void;
+  onRepeat: (delta: number) => void;
   onCopy: (si: number, field: "weight" | "both" | "reps") => void;
 }) {
   const en = useLang() === "en",
@@ -465,17 +465,45 @@ export function SetEditor({
         );
       })}
       {repeat && !editing && (
-        <button
-          type="button"
-          className="mt-2 flex min-h-12 w-full flex-wrap items-center justify-center gap-x-2 rounded-xl bg-primary px-2 text-sm font-bold text-primary-fg active:scale-[.98]"
-          onClick={() => {
-            onRepeat();
-            show(null, false);
-          }}
-        >
-          <Repeat2 size={17} />
-          {en ? "Log again" : "Nog eens loggen"} · {summary(last)}
-        </button>
+        <div className="mt-2 grid grid-cols-[auto_1fr_auto] items-stretch gap-1">
+          {[-1, 0, 1].map((delta) => {
+            const reps = Number(last.reps) + delta;
+            const text = summary({ ...last, reps: String(reps) });
+            return (
+              <button
+                type="button"
+                key={delta}
+                disabled={reps < 1}
+                aria-label={(en ? "Log again" : "Nog eens loggen") + " · " + text}
+                className={
+                  "flex min-h-12 min-w-0 flex-col items-center justify-center rounded-xl px-2 text-sm font-bold active:scale-[.98] disabled:opacity-30 " +
+                  (delta === 0
+                    ? "bg-primary text-primary-fg"
+                    : "min-w-11 bg-primary/10 text-primary")
+                }
+                onClick={() => {
+                  onRepeat(delta);
+                  show(null, false);
+                }}
+              >
+                {delta === 0 ? (
+                  <>
+                    <span className="inline-flex items-center gap-1 text-xs">
+                      <Repeat2 size={14} />
+                      {en ? "Log again" : "Nog eens loggen"}
+                    </span>
+                    <span className="break-all tabular-nums">{text}</span>
+                  </>
+                ) : (
+                  <>
+                    <span>{reps > 0 ? reps : "–"}</span>
+                    <span className="text-xs">reps</span>
+                  </>
+                )}
+              </button>
+            );
+          })}
+        </div>
       )}
       <div className="flex items-center gap-1.5 pt-1">
         <button

@@ -12,6 +12,7 @@ import {
   WifiOff,
   Check,
 } from "lucide-react";
+import { OfflineControl } from "./OfflineControl";
 import { Backup, Restore } from "./OfflineBackup";
 import { WorkoutLogger } from "./WorkoutLogger";
 import { UnitProvider } from "./UnitProvider";
@@ -192,6 +193,9 @@ export function OfflineHome() {
         </span>
       </div>
       <h1 className="mb-4 text-3xl font-bold">{en ? "Train offline" : "Offline trainen"}</h1>
+      {kit && (
+        <OfflineControl account={kit.owner} open={sessions.length} waiting={list.length} en={en} />
+      )}
       {error && (
         <p role="alert" className="mb-3 text-warning">
           {en

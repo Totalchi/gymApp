@@ -91,7 +91,7 @@ export function TrainingMap({
                     [en ? "Work sets" : "Werksets", current.count],
                     [en ? "Days" : "Dagen", current.days],
                     [
-                      "Volume (" + unit + ")",
+                      (en ? "Work volume (" : "Werkvolume (") + unit + ")",
                       current.volume.toLocaleString(locale, { maximumFractionDigits: 2 }),
                     ],
                   ].map(([k, v]) => (
