@@ -8,7 +8,7 @@ export default async function SettingsPage() {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  const { t } = await getT();
+  const { t, lang } = await getT();
 
   const { data: profile } = await supabase
     .from("profiles")
@@ -24,6 +24,9 @@ export default async function SettingsPage() {
       <main className="mx-auto max-w-lg px-4 py-8">
         <h1 className="mb-6 text-3xl font-bold">{t("set.title")}</h1>
 
+        <a href="/transfer" className="card-flat block p-4 mb-5 text-primary font-semibold">
+          {lang === "en" ? "Backup, import and restore" : "Back-up, import en herstel"} →
+        </a>
         <SaveProfile confirmed={!!profile?.legacy_kg_confirmed}>
           <label className="block">
             <span className="mb-1.5 block text-sm font-medium text-muted">{t("set.name")}</span>

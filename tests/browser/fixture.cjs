@@ -7,6 +7,36 @@ let program = null,
   starter = null,
   changes = null;
 const goals = [];
+let contexts = [];
+const sections = [
+  "exercises",
+  "routine_folders",
+  "routines",
+  "routine_days",
+  "routine_exercises",
+  "routine_calendar",
+  "routine_programs",
+  "workout_sessions",
+  "workout_sets",
+  "workout_targets",
+  "exercise_aliases",
+  "exercise_favorites",
+  "exercise_contexts",
+  "goals",
+  "body_metrics",
+  "nutrition_logs",
+  "progress_photos",
+];
+const archive = {
+  format: "gymapp-v1",
+  account: user.id,
+  preferences: { lang: "nl" },
+  created: "2026-03-15",
+  ...Object.fromEntries(sections.map((t) => [t, []])),
+  goals: [{ id: "goal1" }],
+  progress_photos: [{ id: "old", path: "test-user/abc.jpg", taken_on: "2026-03-15" }],
+};
+let csvSaved = false;
 let labels = [{ exercise_id: "ex0", alias: "Rood toestel 8" }];
 let calendar = null;
 const yesterdayWeekday =
@@ -349,6 +379,25 @@ http
           labels = labels.filter((r) => "eq." + r.exercise_id !== q.get("exercise_id"));
         response = labels;
         break;
+      case "exercise_contexts":
+        if (req.method === "POST") contexts = [JSON.parse(body)];
+        if (req.method === "DELETE") contexts = [];
+        response = contexts;
+        break;
+      case "training_archive":
+        response = archive;
+        break;
+      case "restore_training_archive": {
+        const value = JSON.parse(body).p_data;
+        response = Object.fromEntries(sections.map((t) => [t, value[t].length]));
+        break;
+      }
+      case "import_training_csv": {
+        const save = JSON.parse(body).p_save;
+        response = { duplicates: csvSaved ? [0] : [], saved: save && !csvSaved ? 1 : 0 };
+        if (save) csvSaved = true;
+        break;
+      }
       case "training_summary":
         response = {
           sessions: 4,

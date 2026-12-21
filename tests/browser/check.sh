@@ -18,3 +18,4 @@ node tests/browser/training.cjs
 node tests/browser/measurements.cjs
 node tests/browser/program.cjs
 node tests/browser/library.cjs
+node tests/browser/transfer.cjs

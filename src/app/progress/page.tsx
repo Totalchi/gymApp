@@ -125,6 +125,12 @@ export default async function ProgressPage({
             {t("nav.stats")} →
           </Link>
         </div>
+        <Link href="/compare" className="card-flat block mb-4 p-4 font-semibold text-primary">
+          {lang === "en"
+            ? "Compare by location, machine and technique"
+            : "Vergelijk per locatie, toestel en uitvoering"}{" "}
+          →
+        </Link>
         {variants.size > 0 && (
           <section className="card-flat mb-4 p-4">
             <h2 className="mb-2 font-semibold">

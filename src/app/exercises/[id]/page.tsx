@@ -162,6 +162,12 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
           </div>
         </div>
 
+        <Link
+          className="card-flat block mb-4 p-4 font-semibold text-primary"
+          href={"/compare?exercise=" + encodeURIComponent(id)}
+        >
+          {lang === "en" ? "Compare performances" : "Prestaties vergelijken"} →
+        </Link>
         <VariantHistory rows={measured} unit={unit} en={lang === "en"} />
         {(!measured.length || !!sets.length) && (
           <>

@@ -193,6 +193,14 @@ export default async function StatsPage({
           </a>
         </div>
 
+        <div className="flex justify-between gap-3 mb-4 text-sm">
+          <Link href="/compare" className="min-h-11 inline-flex items-center text-primary">
+            {lang === "en" ? "Compare" : "Vergelijken"} →
+          </Link>
+          <Link href="/transfer" className="min-h-11 inline-flex items-center text-primary">
+            {lang === "en" ? "Backup and import" : "Back-up en import"} →
+          </Link>
+        </div>
         <section className="mb-5 card-flat p-4">
           <h2 className="font-semibold mb-3">
             {lang === "en" ? "Your training" : "Jouw trainingen"}
