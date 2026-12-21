@@ -1,4 +1,5 @@
 "use client";
+import { usePhotoKit } from "./PlanPhotos";
 import type { Snapshot } from "@/lib/program";
 import {
   measureFields,
@@ -192,7 +193,9 @@ export function WorkoutLogger({
   const en = useLang() === "en";
   const [disconnected, setDisconnected] = useState(false);
   const [backup, setBackup] = useState<Kit>();
-  const cached = offlineKit ?? (disconnected ? backup : undefined);
+  const cached = usePhotoKit(offlineKit ?? (disconnected ? backup : undefined));
+  const thumbnail = (g: Group) =>
+    cached ? cached.exercises.find((ex) => ex.id === g.exerciseId)?.image_urls[0] : g.image;
   useEffect(() => {
     function status() {
       setDisconnected(!navigator.onLine);
@@ -332,7 +335,7 @@ export function WorkoutLogger({
     blocks.push({
       exerciseId: ex.id,
       name: ex.name,
-      image: ex.image_urls?.[0] ?? null,
+      image: cached ? null : (ex.image_urls?.[0] ?? null),
       restSeconds: source.restSeconds,
       previous: [],
       unilateral: false,
@@ -427,7 +430,7 @@ export function WorkoutLogger({
       {
         exerciseId: ex.id,
         name: ex.name,
-        image: ex.image_urls?.[0] ?? null,
+        image: cached ? null : (ex.image_urls?.[0] ?? null),
         restSeconds: null,
         previous: [],
 
@@ -1352,10 +1355,11 @@ export function WorkoutLogger({
                   title={t("wk.viewExercise")}
                   className="group relative h-11 w-11 shrink-0 overflow-hidden rounded-lg bg-white ring-1 ring-line transition hover:ring-primary"
                 >
-                  {g.image && !cached ? (
+                  {thumbnail(g) ? (
                     <>
                       <Image
-                        src={g.image}
+                        src={thumbnail(g)!}
+                        unoptimized={!!cached}
                         alt={g.name}
                         fill
                         sizes="40px"
@@ -1731,7 +1735,13 @@ export function WorkoutLogger({
           onClose={() => setSwapIdx(null)}
         />
       )}
-      {detailEx && <ExerciseDetailModal exercise={detailEx} onClose={() => setDetailEx(null)} />}
+      {detailEx && (
+        <ExerciseDetailModal
+          offline={!!cached}
+          exercise={detailEx}
+          onClose={() => setDetailEx(null)}
+        />
+      )}
     </div>
   );
 }

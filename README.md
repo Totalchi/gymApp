@@ -232,3 +232,15 @@ bash tests/browser/check.sh
 ```
 
 De test start en stopt de lokale servers zelf. Ze controleert onder meer twee offline trainingen, heropenen, back-up, accountwisseling, dubbele verzending en behoud van sets na een oefenwissel. Gebruik een nieuwe productiebuild met de juiste omgevingsvariabelen voor publicatie.
+
+## Oefeningenbibliotheek en trainingsstatistieken
+
+Voer [0036_exercise_library.sql](supabase/migrations/0036_exercise_library.sql) uit na 0035 en vóór deze appversie. De migratie voegt een privézoeknaam per gebruiker en oefening toe en een statistiekfunctie die met de rechten van de aanvrager werkt. Ze verandert geen bestaande sets. De databasetest in `tests/database/library.mjs` gebruikt PGlite met twee fictieve accounts en een anonieme rol.
+
+Een zoeknaam bewaar of wis je online bij **Oefeningen**. Na het opslaan wordt de lokale trainingskopie vernieuwd. Op een ander toestel vernieuw je **Offline trainen** om de laatste namen meteen over te nemen. De zoeknaam blijft buiten gedeelde schema’s en trainingsnamen. De Nederlandse uitleg voor 33 oefeningen staat in `src/lib/exerciseGuide.ts`. De oorspronkelijke instructies blijven beschikbaar.
+
+Via **Offline trainen** download je de beschikbare foto's van alle gedownloade schema’s apart. De app haalt alleen openbare catalogusfoto’s op, zonder accountgegevens. De download gaat naar IndexedDB per account en vervangt de vorige fotocollectie alleen als alle bestanden leesbaar zijn. Gedeelde afbeeldingsadressen tellen één keer. Na een schemawijziging kun je de foto’s bijwerken. **Alleen foto’s wissen** laat open en wachtende trainingen intact. Ook de volledige lokale download wissen verwijdert deze foto’s. Na het wissen van browsergegevens moet je opnieuw downloaden.
+
+De groottes in `src/lib/photoSizes.json` zijn afkomstig uit de bestandslijst van [Free Exercise DB](https://github.com/yuhonas/free-exercise-db). Bewaar bij een catalogusupdate de recursieve GitHub-bestandslijst als JSON en voer `node supabase/seed/photo-sizes.mjs pad-naar-lijst.json` uit. De app toont vóór de download een schatting en achteraf de werkelijke bestandsgrootte.
+
+**Statistieken** toont afgeronde eigen trainingen in de gekozen periode. Het overzicht en de vijf meest getrainde oefeningen sluiten opwarmsets uit. De kalender en de weekgrafieken behouden hun vaste tijdvenster. De spiergroepgrafiek volgt de gekozen periode. Een dag met alleen onbelaste of getimede sets telt mee als trainingsdag.

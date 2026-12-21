@@ -40,6 +40,7 @@ export const DAY_TYPE_COLORS: Record<DayType, string> = {
 };
 
 export interface Exercise {
+  alias?: string;
   id: string;
   name: string;
   category: string | null;

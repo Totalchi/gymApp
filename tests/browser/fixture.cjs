@@ -7,6 +7,7 @@ let program = null,
   starter = null,
   changes = null;
 const goals = [];
+let labels = [{ exercise_id: "ex0", alias: "Rood toestel 8" }];
 let calendar = null;
 const yesterdayWeekday =
   (new Date(
@@ -26,7 +27,7 @@ const days = [
 const ex = ["Barbell Bench Press", "Incline Dumbbell Press", "Cable Fly", "Triceps Extension"].map(
   (name, i) => ({
     name,
-    id: "ex" + i,
+    id: i === 1 ? "Incline_Dumbbell_Press" : "ex" + i,
     image_urls: [],
     primary_muscles: ["chest"],
     equipment: "barbell",
@@ -105,6 +106,7 @@ http
     res.setHeader("Access-Control-Allow-Headers", "*");
     res.setHeader("Access-Control-Expose-Headers", "*");
     res.setHeader("Content-Type", "application/json");
+    res.setHeader("Access-Control-Allow-Methods", "GET,POST,PATCH,DELETE,OPTIONS");
     if (req.method === "OPTIONS") {
       res.end();
       return;
@@ -338,9 +340,51 @@ http
             )
           : saved;
         break;
-      case "exercises":
-        response = rows(ex);
+      case "exercise_aliases":
+        if (req.method === "POST") {
+          const row = JSON.parse(body);
+          labels = [...labels.filter((r) => r.exercise_id !== row.exercise_id), row];
+        }
+        if (req.method === "DELETE")
+          labels = labels.filter((r) => "eq." + r.exercise_id !== q.get("exercise_id"));
+        response = labels;
         break;
+      case "training_summary":
+        response = {
+          sessions: 4,
+          days: 3,
+          duration: 4500,
+          sets: 22,
+          reps: 112,
+          volume: 4070,
+          distance: 2500,
+          timer: 180,
+          moves: [{ exercise_id: "ex0", name: "Barbell Bench Press", sets: 8, sessions: 3 }],
+        };
+        break;
+      case "exercises": {
+        let list = ex;
+        if (q.get("name")?.includes("Toestel") || q.get("name")?.includes("roze")) list = [];
+        if (q.get("id")?.startsWith("in.")) list = list.filter((e) => q.get("id").includes(e.id));
+        if (q.get("select")?.includes("instructions"))
+          list = list.map((e) =>
+            e.id === "Incline_Dumbbell_Press"
+              ? {
+                  ...e,
+                  image_urls: [0, 1].map(
+                    (n) =>
+                      "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/" +
+                      e.id +
+                      "/" +
+                      n +
+                      ".jpg",
+                  ),
+                }
+              : e,
+          );
+        response = rows(list);
+        break;
+      }
       case "user_workout_totals":
         response = [{ workouts: 67, volume: 241635, sets: 854 }];
         break;

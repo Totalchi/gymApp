@@ -1,4 +1,5 @@
 "use client";
+import { SearchLabel, ExerciseGuide, AliasEditor } from "./ExerciseGuide";
 
 import { Dumbbell } from "lucide-react";
 import { useState } from "react";
@@ -19,7 +20,11 @@ export function ExerciseBrowser({
   muscle?: string;
 }) {
   const t = useT();
-  const { results, filters, footer, favoriteButton } = useExerciseSearch(refreshKey, false, muscle);
+  const { results, filters, footer, onAlias, favoriteButton } = useExerciseSearch(
+    refreshKey,
+    false,
+    muscle,
+  );
   const [selected, setSelected] = useState<Exercise | null>(null);
   return (
     <div>
@@ -59,6 +64,7 @@ export function ExerciseBrowser({
               </div>
               <div className="w-full p-3">
                 <p className="line-clamp-2 text-sm font-semibold">{ex.name}</p>
+                <SearchLabel exercise={ex} />
                 <p className="truncate text-xs capitalize text-faint">
                   {[...ex.primary_muscles, ex.equipment].filter(Boolean).join(" · ")}
                 </p>
@@ -69,12 +75,22 @@ export function ExerciseBrowser({
         ))}
       </div>
       {footer}
-      {selected && <ExerciseModal exercise={selected} onClose={() => setSelected(null)} />}
+      {selected && (
+        <ExerciseModal onAlias={onAlias} exercise={selected} onClose={() => setSelected(null)} />
+      )}
     </div>
   );
 }
 
-function ExerciseModal({ exercise, onClose }: { exercise: Exercise; onClose: () => void }) {
+function ExerciseModal({
+  exercise,
+  onClose,
+  onAlias,
+}: {
+  onAlias: (id: string, value: string) => void;
+  exercise: Exercise;
+  onClose: () => void;
+}) {
   const t = useT();
   return (
     <div
@@ -126,13 +142,8 @@ function ExerciseModal({ exercise, onClose }: { exercise: Exercise; onClose: () 
           >
             {t("nav.progress")} →
           </Link>
-          {exercise.instructions.length > 0 && (
-            <ol className="list-decimal space-y-2 pl-5 text-sm text-muted">
-              {exercise.instructions.map((step, i) => (
-                <li key={i}>{step}</li>
-              ))}
-            </ol>
-          )}
+          <ExerciseGuide exercise={exercise} />
+          <AliasEditor exercise={exercise} onAlias={onAlias} />
           {exercise.owner_id && (
             <form action={deleteCustomExercise} className="mt-5">
               <input type="hidden" name="id" value={exercise.id} />

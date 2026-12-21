@@ -158,8 +158,8 @@ export function OfflineControl({
               ? "Finish and sync workouts before removing the download."
               : "Rond eerst alle trainingen af en synchroniseer ze."
             : en
-              ? "Removes the downloaded exercises, plans and recent sets for this account only. The next online visit downloads them again. Preferences stay on this device."
-              : "Wist de gedownloade oefeningen, schema’s en recente sets van dit account. Bij je volgende online bezoek downloadt de app ze opnieuw. Voorkeuren blijven bewaard."}
+              ? "Removes this account’s downloaded exercises, photos, plans and recent sets. Download the photos separately again when needed. Preferences stay on this device."
+              : "Wist de gedownloade oefeningen, foto’s, schema’s en recente sets van dit account. Foto’s kun je daarna apart opnieuw downloaden. Voorkeuren blijven bewaard."}
         </p>
         <button
           disabled={busy || !!waiting || !!open}

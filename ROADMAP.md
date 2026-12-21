@@ -1,6 +1,6 @@
 # GymApp · Voortgang van het verbeterplan
 
-**41 gebouwd · 3 gedeeltelijk · 17 open**
+**43 gebouwd · 3 gedeeltelijk · 15 open**
 
 De nummers volgen het rapport van 20 december 2026. Gebouwd betekent dat de functie in deze versie zit. De mobiele controles gebruiken Chromium en een gesimuleerde server. Tests met sporters en fysieke Apple-toestellen staan apart.
 
@@ -18,12 +18,15 @@ De nummers volgen het rapport van 20 december 2026. Gebouwd betekent dat de func
 10. Kies [Snelle start](https://gymtotalchi.vercel.app/start) voor één voorstel met 1 tot 4 trainingsdagen, ongeveer 20, 35 of 60 minuten en je beschikbare materiaal. Pas na **Maak dit schema** wordt het bewaard.
 11. Open je schema en kies **Meerweekse planning**. Selecteer een startmaandag en stel week één in. Kopieer in week vier de eerste week, pas de belasting aan en bewaar het programma. Voor offline gebruik moet de download bijgewerkt zijn.
 12. Na afloop van een geplande training zie je **Gepland en uitgevoerd**. Vink bijvoorbeeld alleen het aantal herhalingen aan en kies **Basisschema aanpassen**. Aparte weekdoelen blijven voorrang krijgen.
+13. Open [Oefeningen](https://gymtotalchi.vercel.app/exercises), kies een oefening en bewaar een **Eigen zoeknaam** zoals Blauw toestel 4. Zoek die naam opnieuw tijdens een offline training.
+14. Kies [Offline trainen](https://gymtotalchi.vercel.app/offline), vernieuw je schema’s en tik op **Download foto’s van mijn schema**. Open daarna in vliegtuigstand een oefening via het pictogram naast de naam.
+15. Kies bij [Statistieken](https://gymtotalchi.vercel.app/stats) een periode en open een oefening onder **Meeste werksets** om de afzonderlijke prestaties te bekijken.
 
 ## Eerstvolgende technische stappen
 
 1. Controleer grote trainingshistorieken in een aparte database en test de mobiele bediening met VoiceOver.
-2. Geef oefeningen persoonlijke zoeknamen en voeg Nederlandstalige uitleg toe. Neem de zoeknamen ook mee in de offline download.
-3. Maak oefenfoto’s optioneel offline beschikbaar en laat vooraf de downloadgrootte zien.
+2. Vergelijk prestaties per uitvoering en locatie, met de mogelijkheid varianten te combineren.
+3. Voeg een controleerbare CSV-import toe, met een voorbeeld en herkenning van dubbels.
 
 ## 1 · Betrouwbaarheid
 
@@ -79,8 +82,8 @@ De nummers volgen het rapport van 20 december 2026. Gebouwd betekent dat de func
 | 38 | Maak herhalingen in reserve begrijpelijk | Gebouwd | Tik in RIR voor uitleg. Een eventueel schemadoel en een schatting bij een bekend maximum staan apart. Een leeg antwoord blijft leeg bij nieuwe sets. |
 | 39 | Vergelijk vergelijkbare prestaties | Open | Filter op locatie en uitvoering. Houd een gepauzeerde en gewone bench press gescheiden tenzij de gebruiker ze samen wil bekijken. |
 | 40 | Vind oude trainingen sneller terug | Gebouwd | Combineer periode, status en zoekterm. Ook Nederlandse synoniemen, oefeningsnamen en notities tellen mee. |
-| 41 | Voeg eigen zoeknamen en Nederlandstalige uitleg toe | Open | Laat een toestelnaam als alias opslaan. Test die alias online en offline. Begin met de meest gekozen oefeningen. |
-| 42 | Maak foto’s optioneel offline beschikbaar | Open | Bied “Download foto’s van mijn schema” met bestandsgrootte, voortgang en een knop om alleen deze foto’s te wissen. |
+| 41 | Voeg eigen zoeknamen en Nederlandstalige uitleg toe | Gebouwd | Privézoeknamen werken online en na downloaden ook in de offline oefeningkiezer. 33 korte Nederlandse gidsen omvatten alle oefeningen uit Snelle start. |
+| 42 | Maak foto’s optioneel offline beschikbaar | Gebouwd | Download de beschikbare schemafoto’s per toestel. De app toont omvang en voortgang. Annuleer, werk bij of wis alleen de foto’s. |
 | 43 | Laat zien hoe actueel het lokale schema is | Gebouwd | Het offline scherm toont de laatste download en een waarschuwing als handmatig vernieuwen mislukt. Een actief concept behoudt zijn eigen sets. |
 | 44 | Maak opslag en toestelwissels voorspelbaar | Gebouwd | Bekijk accountkenmerk, browseropslag, open trainingen en wachtrij in Offline trainen. Uitloggen geeft een waarschuwing. De lokale download kan pas weg wanneer het account geen open of wachtende trainingen heeft. |
 | 45 | Importeer bestaande trainingen | Open | Ondersteun eerst een gecontroleerd CSV-formaat. Toon voorbeeldrijen, onbekende oefeningen en mogelijke dubbels voordat iets wordt opgeslagen. |

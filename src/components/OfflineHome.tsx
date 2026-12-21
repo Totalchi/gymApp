@@ -1,4 +1,5 @@
 "use client";
+import { PlanPhotos } from "./PlanPhotos";
 import { displayKg } from "@/lib/units";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -199,6 +200,7 @@ export function OfflineHome() {
       {kit && (
         <OfflineControl account={kit.owner} open={sessions.length} waiting={list.length} en={en} />
       )}
+      {kit && <PlanPhotos key={kit.owner} kit={kit} en={en} online={online} />}
       {error && (
         <p role="alert" className="mb-3 text-warning">
           {en

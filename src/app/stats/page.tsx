@@ -1,3 +1,5 @@
+import { redirect } from "next/navigation";
+import { TrainingSummary } from "@/components/TrainingSummary";
 import { displayKg } from "@/lib/units";
 import { gymDay, volumeOf } from "@/lib/training";
 import Link from "next/link";
@@ -23,7 +25,8 @@ export default async function StatsPage({
   const unit = await getUnit();
   const loc = lang === "en" ? "en-US" : "nl-NL";
 
-  const { range = "all" } = await searchParams;
+  const params = await searchParams;
+  const range = RANGES.find((r) => r.key === params.range)?.key ?? "all";
   const rangeDays = (RANGES.find((r) => r.key === range) ?? RANGES[3]).days;
   const cutoff = rangeDays != null ? new Date(Date.now() - rangeDays * 864e5).toISOString() : null;
 
@@ -31,15 +34,18 @@ export default async function StatsPage({
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  const [{ data: sessionDatesRaw }, { data: dailyRows }, { data: muscleRows }] = await Promise.all([
-    supabase
-      .from("workout_sessions")
-      .select("performed_at, user_id")
-      .eq("user_id", user?.id ?? "")
-      .not("completed_at", "is", null),
-    supabase.rpc("user_daily_volume"),
-    supabase.rpc("user_muscle_volume", { p_since: cutoff }),
-  ]);
+  if (!user) redirect("/login");
+  const [{ data: sessionDatesRaw }, { data: dailyRows }, { data: muscleRows }, { data: summary }] =
+    await Promise.all([
+      supabase
+        .from("workout_sessions")
+        .select("performed_at, user_id")
+        .eq("user_id", user?.id ?? "")
+        .not("completed_at", "is", null),
+      supabase.rpc("user_daily_volume"),
+      supabase.rpc("user_muscle_volume", { p_since: cutoff }),
+      supabase.rpc("training_summary", { p_since: cutoff }),
+    ]);
   // Alleen je EIGEN sessies (RLS laat ook gedeelde workouts van gevolgden door).
   const sessionDates = (
     (sessionDatesRaw ?? []) as { performed_at: string; user_id: string }[]
@@ -160,7 +166,12 @@ export default async function StatsPage({
     columns.push(col);
   }
 
-  const cellColor = (v: number) => {
+  const trained = new Set([
+    ...Object.keys(dayVolume),
+    ...sessionDates.map((s) => gymDay(s.performed_at)),
+  ]);
+  const cellColor = (v: number, date: string) => {
+    if (!v && trained.has(date)) return "bg-primary/25 ring-1 ring-inset ring-primary/60";
     if (v <= 0) return "bg-surface2";
     if (v < 2000) return "bg-primary/25";
     if (v < 5000) return "bg-primary/45";
@@ -182,11 +193,41 @@ export default async function StatsPage({
           </a>
         </div>
 
+        <section className="mb-5 card-flat p-4">
+          <h2 className="font-semibold mb-3">
+            {lang === "en" ? "Your training" : "Jouw trainingen"}
+          </h2>
+          <div className="mb-4">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {RANGES.map((r) => (
+                <a
+                  key={r.key}
+                  aria-current={range === r.key ? "page" : undefined}
+                  href={`/stats?range=${r.key}`}
+                  className={`rounded-full inline-flex items-center justify-center min-h-11 px-1 text-sm font-medium ring-1 transition ${
+                    range === r.key
+                      ? "bg-primary text-primary-fg ring-primary"
+                      : "text-muted ring-line hover:bg-surface2"
+                  }`}
+                >
+                  {t(`range.${r.key}`)}
+                </a>
+              ))}
+            </div>
+          </div>
+          {summary ? (
+            <TrainingSummary data={summary} unit={unit} en={lang === "en"} />
+          ) : (
+            <p className="text-sm text-muted">
+              {lang === "en" ? "Summary unavailable." : "Overzicht tijdelijk niet beschikbaar."}
+            </p>
+          )}
+        </section>
         <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-surface px-4 py-2 text-sm">
           <span className="text-muted">
             {lang === "en"
-              ? "Total volume includes warm-ups."
-              : "Totaalvolume is inclusief opwarmsets."}
+              ? "The charts below include warm-ups."
+              : "De grafieken hieronder tellen opwarmsets mee."}
           </span>
           <a
             className="inline-flex min-h-11 items-center font-semibold text-primary"
@@ -204,8 +245,8 @@ export default async function StatsPage({
                 {col.map((cell) => (
                   <div
                     key={cell.date}
-                    title={`${cell.date}: ${Math.round(displayKg(cell.volume, unit)).toLocaleString(loc)} ${unit}`}
-                    className={`aspect-square w-full rounded-sm ${cellColor(cell.volume)}`}
+                    title={`${cell.date} ${trained.has(cell.date) ? (lang === "en" ? "Workout" : "Training") : ""}: ${Math.round(displayKg(cell.volume, unit)).toLocaleString(loc)} ${unit}`}
+                    className={`aspect-square w-full rounded-sm ${cellColor(cell.volume, cell.date)}`}
                   />
                 ))}
               </div>
@@ -254,22 +295,9 @@ export default async function StatsPage({
         {/* Spiergroep-verdeling */}
         <section className="card-flat p-5">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-semibold">{t("stats.volumePerMuscle")}</h2>
-            <div className="flex flex-wrap gap-1.5">
-              {RANGES.map((r) => (
-                <Link
-                  key={r.key}
-                  href={`/stats?range=${r.key}`}
-                  className={`rounded-full px-2.5 py-1 text-xs font-medium ring-1 transition ${
-                    range === r.key
-                      ? "bg-primary text-primary-fg ring-primary"
-                      : "text-muted ring-line hover:bg-surface2"
-                  }`}
-                >
-                  {t(`range.${r.key}`)}
-                </Link>
-              ))}
-            </div>
+            <h2 className="font-semibold">
+              {t("stats.volumePerMuscle")} · {t(`range.${range}`)}
+            </h2>
           </div>
           {muscles.length === 0 ? (
             <p className="text-sm text-faint">

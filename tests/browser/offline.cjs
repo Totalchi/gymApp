@@ -111,6 +111,28 @@ const assert = require("node:assert/strict");
       ),
     );
     console.log("No private pages in cache", assets.length);
+    const jpeg = await page.evaluate(
+      () => document.createElement("canvas").toDataURL("image/jpeg").split(",")[1],
+    );
+    let tries = 0;
+    await page.route("https://raw.githubusercontent.com/**", (route) =>
+      route.fulfill({
+        status: ++tries === 2 ? 503 : 200,
+        contentType: "image/jpeg",
+        body: Buffer.from(jpeg, "base64"),
+        headers: { "access-control-allow-origin": "*" },
+      }),
+    );
+    await page.goto(url + "/offline", { waitUntil: "networkidle" });
+    const downloadPhotos = page.getByText("Download foto’s van mijn schema");
+    await page.getByText(/2 foto’s te downloaden/).waitFor();
+    assert.equal(tries, 0);
+    await downloadPhotos.click();
+    await page.getByText(/Foto’s ongewijzigd/).waitFor();
+    assert.equal(await page.getByText("Alleen foto’s wissen").count(), 0);
+    await downloadPhotos.click();
+    await page.getByText("Foto’s offline beschikbaar").waitFor();
+    assert.equal(tries, 4);
     await offline(true);
     await cold();
 
@@ -119,6 +141,11 @@ const assert = require("node:assert/strict");
       .first()
       .click();
     await page.locator("#lift-0").waitFor();
+    await page.locator('#lift-1 img[src^="blob:"]').waitFor();
+    await page.locator("#lift-1").getByTitle("Bekijk foto's en uitleg").click();
+    await page.getByText("Schuin bankdrukken met halters").waitFor();
+    assert.ok((await page.locator('img[src^="blob:"]').count()) >= 3);
+    await page.getByRole("button", { name: "Sluiten", exact: true }).last().click();
     assert.equal(await page.locator("#weight-0-0").inputValue(), "80");
     await page.locator("#reps-0-0").fill("11");
     await page.locator('[aria-label="Set afvinken 1"]').first().click();
@@ -144,6 +171,8 @@ const assert = require("node:assert/strict");
     await page.locator("#entry-0-2").getByText("500 m · 120 s").waitFor();
     await finish();
 
+    await page.getByText("Alleen foto’s wissen").click();
+    await page.getByText(/2 foto’s te downloaden/).waitFor();
     await page.getByText("Bekijk sets of maak een back-up").click();
     await page.getByText("mid offline test").waitFor();
     const download = page.waitForEvent("download");
@@ -172,6 +201,9 @@ const assert = require("node:assert/strict");
     console.log("Offline plan, timer, notes, resume and finish verified");
     await page.getByText("Vrije training starten").click();
     await page.getByText("+ Oefening toevoegen", { exact: true }).first().click();
+    await page.locator('[type="search"]').fill("rood toestel");
+    await page.getByText("Rood toestel 8").waitFor();
+    assert.equal(await page.locator('[role="dialog"]').getByText("Cable Fly").count(), 0);
     await page.locator('[type="search"]').fill("bankdrukken");
     await page.locator('[role="dialog"]').getByText("Barbell Bench Press", { exact: true }).click();
     await page.locator("#weight-0-0").waitFor();

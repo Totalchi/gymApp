@@ -1,3 +1,4 @@
+import sizes from "@/lib/photoSizes.json";
 import { measureFields } from "@/lib/measurement";
 import { fromKg } from "@/lib/units";
 import { createClient } from "@/lib/supabase/server";
@@ -17,18 +18,18 @@ export async function GET() {
       const { data } = await supabase
         .from("exercises")
         .select(
-          "id,name,category,level,mechanic,force,equipment,primary_muscles,secondary_muscles,instructions",
+          "id,name,category,level,mechanic,force,equipment,primary_muscles,secondary_muscles,instructions,owner_id,image_urls",
         )
         .or("owner_id.is.null,owner_id.eq." + user!.id)
         .order("name")
         .order("id")
         .range(i, i + 899)
         .throwOnError();
-      list.push(...data.map((ex) => ({ ...ex, image_urls: [] })));
+      list.push(...data);
       if (data.length < 900) return list;
     }
   }
-  const [exercises, routines, favorites, recent, lang, unit] = await Promise.all([
+  const [exercises, routines, favorites, recent, lang, unit, labels] = await Promise.all([
     catalog(),
     supabase
       .from("routines")
@@ -50,6 +51,11 @@ export async function GET() {
       .limit(30),
     getLang(),
     getUnit(),
+    supabase
+      .from("exercise_aliases")
+      .select("exercise_id,alias")
+      .eq("user_id", user.id)
+      .throwOnError(),
   ]);
   if (!exercises.length) return new Response(null, { status: 503 });
   const plans: Plan[] = [];
@@ -89,7 +95,28 @@ export async function GET() {
     }
     Object.assign(previous, byId);
   }
+  const aliases = new Map(labels.data.map((r) => [r.exercise_id, r.alias]));
+  const planned = new Set(plans.flatMap((p) => p.entries.map((e) => e.exercise_id)));
+  const bytes: Record<string, number[]> = sizes.bytes;
+  const photos: NonNullable<Kit["photos"]> = [];
+  const base = "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/";
+  for (const e of exercises) {
+    e.alias = aliases.get(e.id);
+    if (!e.owner_id && planned.has(e.id)) {
+      for (const url of (e.image_urls ?? []).slice(0, 2)) {
+        if (!url.startsWith(base)) continue;
+        // Pause and tempo variants reuse their base exercise's photos.
+        const path = url.slice(base.length);
+        const m = /^([^/]+)\/([01])\.jpg$/.exec(path);
+        if (!m || !Object.hasOwn(bytes, m[1])) continue;
+        const size = bytes[m[1]][Number(m[2])];
+        if (size) photos.push({ id: e.id, url, bytes: size });
+      }
+    }
+    e.image_urls = [];
+  }
   const kit: Kit = {
+    photos,
     owner: user.id,
     exercises,
     plans,

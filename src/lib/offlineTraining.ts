@@ -40,7 +40,9 @@ export type Plan = {
     unilateral: boolean;
   }[];
 };
+export type PlanPhoto = { id: string; url: string; bytes: number };
 export type Kit = {
+  photos?: PlanPhoto[];
   owner: string;
   exercises: Exercise[];
   favorites: string[];

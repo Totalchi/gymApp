@@ -222,7 +222,8 @@ const nl: Dict = {
   "ex.add": "Toevoegen",
   "ex.addAnother": "+ Nog een",
   "ex.title": "Oefeningen",
-  "ex.subtitle": "Zoek op naam of filter op spiergroep en materiaal.",
+  "ex.subtitle":
+    "Zoek op naam, spiergroep of materiaal. Tik op een oefening om je eigen zoeknaam toe te voegen.",
   "ex.own": "Eigen",
   "ex.makeCustom": "+ Eigen oefening maken",
   "ex.customTitle": "Eigen oefening",
@@ -721,7 +722,7 @@ const en: Dict = {
   "ex.addAnother": "+ Another",
   "ex.title": "Exercises",
   "ex.subtitle":
-    "Browse the exercise library with images and instructions, or create your own exercise with a photo.",
+    "Search by name, muscle group or equipment. Tap an exercise to add a personal search name.",
   "ex.own": "Custom",
   "ex.makeCustom": "+ Create custom exercise",
   "ex.customTitle": "Custom exercise",

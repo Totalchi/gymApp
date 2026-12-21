@@ -227,6 +227,7 @@ export async function removeDownload(expected: string) {
       )
         return;
       tx.objectStore("kits").delete(expected);
+      tx.objectStore("kits").delete([expected, "photos"]);
       removed = true;
     };
     tx.onabort = () => reject(tx.error);
@@ -235,4 +236,20 @@ export async function removeDownload(expected: string) {
       resolve(removed);
     };
   });
+}
+
+// Array keys are separate from string account keys, including on v1 devices.
+export type LocalPhoto = { id: string; url: string; blob: Blob };
+export async function readPhotos(id: string): Promise<LocalPhoto[]> {
+  if (id !== owner()) return [];
+  const photos = await request<LocalPhoto[] | undefined>("kits", "readonly", (s) =>
+    s.get([id, "photos"]),
+  );
+  return owner() === id ? (photos ?? []) : [];
+}
+export async function storePhotos(id: string, photos: LocalPhoto[]) {
+  if (!id || id !== owner()) throw Error("Account changed");
+  // A failed download or quota error leaves the previous pack untouched.
+  if (photos.length) await request("kits", "readwrite", (s) => s.put(photos, [id, "photos"]));
+  else await request("kits", "readwrite", (s) => s.delete([id, "photos"]));
 }

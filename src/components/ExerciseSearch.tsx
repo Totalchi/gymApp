@@ -1,11 +1,12 @@
 "use client";
+import { matchingIds } from "@/lib/exerciseGuide";
 import type { Kit } from "@/lib/offlineTraining";
 import { useEffect, useState } from "react";
 import { Search, Star } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { expandSearchTerms } from "@/lib/exerciseSearch";
 import { MUSCLE_GROUPS, type Exercise } from "@/lib/types";
-import { useT } from "./LangProvider";
+import { useLang, useT } from "./LangProvider";
 
 const pageSize = 36;
 import { equipment } from "@/lib/gear";
@@ -13,8 +14,11 @@ import { useGear, LocationGear } from "./LocationGear";
 
 export function useExerciseSearch(refreshKey = 0, compact = false, initialMuscle = "", kit?: Kit) {
   const t = useT();
+  const en = useLang() === "en";
   const { gear: profile, save } = useGear();
   const available = profile[profile.place];
+  const [labels, setLabels] = useState(new Map<string, string>());
+  const [aliasError, setAliasError] = useState(false);
   const [query, setQuery] = useState("");
   const [muscle, setMuscle] = useState(initialMuscle);
   const [gear, setGear] = useState("");
@@ -36,6 +40,15 @@ export function useExerciseSearch(refreshKey = 0, compact = false, initialMuscle
       return;
     }
     const controller = new AbortController();
+    createClient()
+      .from("exercise_aliases")
+      .select("exercise_id,alias")
+      .abortSignal(controller.signal)
+      .then(({ data, error }) => {
+        if (controller.signal.aborted) return;
+        setAliasError(!!error);
+        if (data) setLabels(new Map(data.map((r) => [r.exercise_id, r.alias])));
+      });
     createClient()
       .from("exercise_favorites")
       .select("exercise_id")
@@ -85,6 +98,9 @@ export function useExerciseSearch(refreshKey = 0, compact = false, initialMuscle
     );
   }
   useEffect(() => {
+    const aliases = kit ? new Map(kit.exercises.map((e) => [e.id, e.alias ?? ""])) : labels;
+    const hits = matchingIds(query, aliases);
+    const rank = (e: Exercise) => (hits.has(e.id) ? (aliases.get(e.id) ? 2 : 1) : 0);
     if (kit) {
       const ids =
         scope === "recent"
@@ -99,9 +115,12 @@ export function useExerciseSearch(refreshKey = 0, compact = false, initialMuscle
           (!muscle || ex.primary_muscles.includes(muscle)) &&
           (!available.length || available.includes(ex.equipment ?? "")) &&
           (!gear || gear === ex.equipment) &&
-          (!terms.length || terms.some((term) => ex.name.toLowerCase().includes(term))),
+          (hits.has(ex.id) ||
+            !terms.length ||
+            terms.some((term) => ex.name.toLowerCase().includes(term))),
       );
       if (ids && scope === "recent") matches.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+      matches.sort((a, b) => rank(b) - rank(a));
       setResults(matches.slice(0, (page + 1) * pageSize));
       setMore(matches.length > (page + 1) * pageSize);
       setFailed(false);
@@ -132,22 +151,36 @@ export function useExerciseSearch(refreshKey = 0, compact = false, initialMuscle
         const fields = compact
           ? "id,name,category,level,mechanic,force,equipment,primary_muscles,secondary_muscles,image_urls,owner_id"
           : "*";
-        let q = supabase
-          .from("exercises")
-          .select(fields + (scope === "favorites" ? ",exercise_favorites!inner(exercise_id)" : ""))
-          .order("owner_id", { ascending: false, nullsFirst: false })
-          .order("name")
-          .order("id");
-        if (recent.length) q = q.in("id", recent);
+        function baseQuery() {
+          let q = supabase
+            .from("exercises")
+            .select(
+              fields + (scope === "favorites" ? ",exercise_favorites!inner(exercise_id)" : ""),
+            )
+            .order("owner_id", { ascending: false, nullsFirst: false })
+            .order("name")
+            .order("id");
+          if (recent.length) q = q.in("id", recent);
+          if (muscle) q = q.contains("primary_muscles", [muscle]);
+          if (available.length) q = q.in("equipment", available);
+          if (gear) q = q.eq("equipment", gear);
+          return q;
+        }
+        let q = baseQuery();
         const terms = expandSearchTerms(query);
         if (terms.length > 1) q = q.or(terms.map((term) => "name.ilike.%" + term + "%").join(","));
         else if (terms.length === 1) q = q.ilike("name", "%" + terms[0] + "%");
-        if (muscle) q = q.contains("primary_muscles", [muscle]);
-        if (available.length) q = q.in("equipment", available);
-        if (gear) q = q.eq("equipment", gear);
-        const { data, error } = await q
-          .range(page * pageSize, (page + 1) * pageSize)
-          .abortSignal(controller.signal);
+        const keys = Array.from(hits);
+        const [normal, ...extra] = await Promise.all([
+          q.range(page * pageSize, (page + 1) * pageSize).abortSignal(controller.signal),
+          ...Array.from({ length: page ? 0 : Math.ceil(keys.length / 60) }, (_, i) =>
+            baseQuery()
+              .in("id", keys.slice(i * 60, i * 60 + 60))
+              .abortSignal(controller.signal),
+          ),
+        ]);
+        const { data } = normal;
+        const error = normal.error || extra.some((r) => r.error);
         if (controller.signal.aborted) return;
         setLoading(false);
         if (error) {
@@ -157,7 +190,15 @@ export function useExerciseSearch(refreshKey = 0, compact = false, initialMuscle
         const rows = (data ?? []) as unknown as Exercise[];
         if (recent.length) rows.sort((a, b) => recent.indexOf(a.id) - recent.indexOf(b.id));
         setMore(rows.length > pageSize);
-        setResults((prev) => [...(page ? prev : []), ...rows.slice(0, pageSize)]);
+        const priority = extra.flatMap((r) => r.data ?? []) as unknown as Exercise[];
+        priority.sort((a, b) => rank(b) - rank(a));
+        setResults((prev) =>
+          Array.from(
+            new Map(
+              [...(page ? prev : priority), ...rows.slice(0, pageSize)].map((e) => [e.id, e]),
+            ).values(),
+          ),
+        );
       },
       query && !page ? 220 : 0,
     );
@@ -165,10 +206,32 @@ export function useExerciseSearch(refreshKey = 0, compact = false, initialMuscle
       clearTimeout(timeout);
       controller.abort();
     };
-  }, [query, muscle, gear, page, refreshKey, retry, compact, scope, revision, kit, available]);
+  }, [
+    query,
+    muscle,
+    gear,
+    page,
+    refreshKey,
+    retry,
+    compact,
+    scope,
+    revision,
+    kit,
+    available,
+    labels,
+  ]);
   const filtered = !!(query || gear || muscle);
   const filters = (
     <div className="space-y-2">
+      {!kit && aliasError && (
+        <button
+          type="button"
+          className="text-sm text-danger"
+          onClick={() => setRetry((r) => r + 1)}
+        >
+          {en ? "Search labels unavailable. Retry" : "Zoeknamen niet geladen. Probeer opnieuw"}
+        </button>
+      )}
       <div
         role="group"
         aria-label={t("ex.collection")}
@@ -300,7 +363,11 @@ export function useExerciseSearch(refreshKey = 0, compact = false, initialMuscle
   );
   return {
     filters,
-    results,
+    results: kit ? results : results.map((ex) => ({ ...ex, alias: labels.get(ex.id) })),
+    onAlias: (id: string, value: string) => {
+      setPage(0);
+      setLabels((old) => new Map(old).set(id, value));
+    },
     footer,
     favoriteButton,
     available,

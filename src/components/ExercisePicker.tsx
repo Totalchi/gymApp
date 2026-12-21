@@ -1,4 +1,5 @@
 "use client";
+import { SearchLabel } from "./ExerciseGuide";
 
 import { createClient } from "@/lib/supabase/client";
 import { alternatives } from "@/lib/gear";
@@ -181,6 +182,7 @@ export function ExercisePicker({
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="line-clamp-2 text-sm font-medium">{ex.name}</p>
+                    <SearchLabel exercise={ex} />
                     <p className="truncate text-xs text-faint">
                       {ex.primary_muscles.join(", ")}
                       {ex.equipment ? ` · ${ex.equipment}` : ""}
