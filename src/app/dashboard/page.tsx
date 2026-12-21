@@ -1,3 +1,4 @@
+import { CoachUpdates } from "@/components/CoachUpdates";
 import { calendar, type Exceptions } from "@/lib/calendar";
 import { nextDay } from "@/lib/targets";
 import { allPages } from "@/lib/pages";
@@ -333,6 +334,7 @@ export default async function DashboardPage() {
           {t(greetKey)}
           {firstName && ", " + firstName}
         </h1>
+        <CoachUpdates user={user.id} en={lang === "en"} unit={unit} />
         <OfflineAccess />
         {calendarError && (
           <p role="alert" className="mb-3 text-sm text-warning">

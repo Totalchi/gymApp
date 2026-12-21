@@ -1,3 +1,5 @@
+import { CoachUpdates } from "@/components/CoachUpdates";
+import { getUnit } from "@/lib/serverLang";
 import { ProgramEditor } from "@/components/ProgramEditor";
 import { gymDay } from "@/lib/training";
 import { GraduationCap } from "lucide-react";
@@ -74,6 +76,13 @@ export default async function RoutinePage({ params }: { params: Promise<{ id: st
         <Link href={backHref} className="text-sm text-muted hover:text-fg">
           {isCoachEditing ? `← ${t("coach.title")}` : t("routine.backToSchemas")}
         </Link>
+        <CoachUpdates
+          user={routine.user_id}
+          routine={id}
+          coach={isCoachEditing}
+          en={en}
+          unit={await getUnit()}
+        />
         {isCoachEditing && (
           <div className="mt-3 rounded-xl border border-primary/40 bg-primary/5 px-4 py-3 text-sm">
             <GraduationCap

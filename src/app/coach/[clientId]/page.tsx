@@ -67,6 +67,12 @@ export default async function CoachClientPage({
     .eq("assigned_by", user?.id ?? "")
     .order("created_at", { ascending: false });
 
+  const { data: metrics } = await supabase
+    .from("body_metrics")
+    .select("id,measured_at,weight,body_fat,chest,waist,arms,thighs,notes")
+    .eq("user_id", clientId)
+    .order("measured_at", { ascending: false })
+    .limit(12);
   // Gedeelde progressiefoto's van de cliënt.
   const { data: photos } = await supabase
     .from("progress_photos")
@@ -153,6 +159,36 @@ export default async function CoachClientPage({
           </section>
         )}
 
+        {metrics?.length ? (
+          <details className="card-flat mb-5 p-4">
+            <summary className="cursor-pointer font-semibold">
+              {lang === "en" ? "Shared measurements" : "Gedeelde metingen"}
+            </summary>
+            {metrics.map((m) => (
+              <div key={m.id} className="mt-3 border-t border-line pt-3 text-sm">
+                <p>
+                  {m.measured_at} · {m.weight != null ? m.weight + " kg" : ""}{" "}
+                  {m.body_fat != null ? m.body_fat + " %" : ""}
+                </p>
+                <p className="text-muted">
+                  {[
+                    ["chest", lang === "en" ? "Chest" : "Borst"],
+                    ["waist", lang === "en" ? "Waist" : "Taille"],
+                    ["arms", lang === "en" ? "Arms" : "Armen"],
+                    ["thighs", lang === "en" ? "Thighs" : "Benen"],
+                  ]
+                    .flatMap(([k, label]) =>
+                      m[k as keyof typeof m] != null
+                        ? [label + " " + m[k as keyof typeof m] + " cm"]
+                        : [],
+                    )
+                    .join(" · ")}
+                </p>
+                <p className="break-words">{m.notes}</p>
+              </div>
+            ))}
+          </details>
+        ) : null}
         {/* Gedeelde progressiefoto's */}
         {photos && photos.length > 0 && (
           <section className="mb-6">
@@ -205,7 +241,7 @@ export default async function CoachClientPage({
               return (
                 <Link
                   key={s.id}
-                  href={`/w/${s.id}`}
+                  href={`/coach/review/${s.id}`}
                   className="block rounded-xl border border-line bg-surface px-4 py-3 transition hover:border-primary/40"
                 >
                   <p className="font-medium">{s.day_name ?? "Workout"}</p>

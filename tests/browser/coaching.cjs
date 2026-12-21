@@ -1,0 +1,117 @@
+const { chromium } = require("playwright");
+const assert = require("node:assert/strict");
+(async () => {
+  const url = "http://127.0.0.1:3111";
+  const browser = await chromium.launch({
+    executablePath: process.env.GYM_CHROMIUM_PATH,
+    args: ["--no-sandbox"],
+  });
+  try {
+    const ctx = await browser.newContext({
+      viewport: { width: 320, height: 844 },
+      serviceWorkers: "block",
+    });
+    const page = await ctx.newPage();
+    const issues = [];
+    page.on("pageerror", (e) => issues.push(e.message));
+    page.setDefaultTimeout(13000);
+    async function shot(path, name = path.replaceAll("/", "")) {
+      await page.goto(url + path, { waitUntil: "networkidle" });
+      await page.evaluate(() => document.fonts.ready);
+      console.log(
+        name,
+        page.url(),
+        await page.evaluate(() => [
+          document.documentElement.scrollWidth,
+          document.body.innerText.slice(0, 80),
+        ]),
+      );
+    }
+    await fetch("http://127.0.0.1:55321/coach-mode");
+
+    for (const path of ["/coach", "/coach/review/completed"]) {
+      await page.goto(url + path, { waitUntil: "domcontentloaded" });
+      await page.waitForURL(/\/login/);
+    }
+    const session = {
+      access_token: "local-test-only",
+      refresh_token: "fixture",
+      expires_at: Math.floor(Date.now() / 1000) + 3600,
+      user: { id: "test-user", role: "authenticated" },
+    };
+    await ctx.addCookies([
+      {
+        name: "sb-127-auth-token",
+        value: "base64-" + Buffer.from(JSON.stringify(session)).toString("base64url"),
+        url,
+      },
+    ]);
+    const tap = (name) => page.getByRole("button", { name, exact: true }).first().click();
+    const width = async () =>
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+    await shot("/workout/past/done");
+    await tap("Te zwaar");
+    await page.getByLabel("Optionele toelichting").fill("Rust nodig");
+    await tap("Privé bewaren");
+    await page.getByText("Privé bewaard").waitFor();
+    await page.reload({ waitUntil: "networkidle" });
+    await page.getByText("Rust nodig").waitFor();
+    await page.locator("#evaluation").getByRole("button", { name: "Aanpassen" }).click();
+    await page.getByLabel("Wie mag deze evaluatie lezen?").selectOption("mentor");
+    await page.getByLabel("Feedback vragen").check();
+    await tap("Delen met Milan");
+    await page.getByText(/Gedeeld met Milan/).waitFor();
+    await tap("Delen stoppen");
+    await page.getByText("Privé bewaard").waitFor();
+    await page.getByText("Videofeedback · Pilot").click();
+    await page.getByLabel("Oefening voor video").selectOption("ex0");
+    await page.getByLabel("Ontvanger van video").selectOption("mentor");
+    await page
+      .locator('input[accept^="video"]')
+      .setInputFiles({
+        name: "test.mp4",
+        mimeType: "video/mp4",
+        buffer: Buffer.from("only-a-local-fixture"),
+      });
+    await tap("Video delen met Milan");
+    await page.getByText("Video verwijderen", { exact: true }).waitFor({ state: "attached" });
+    if (!(await page.getByText("Video verwijderen", { exact: true }).isVisible()))
+      await page.getByText("Videofeedback · Pilot").click();
+    await tap("Video verwijderen");
+    await page.getByText("Video verwijderen", { exact: true }).waitFor({ state: "detached" });
+    await width();
+    await shot("/coach");
+    await page.getByText("Wat ziet Milan?").click();
+    await page.getByLabel("Lichaamsmetingen en bijbehorende notities").check();
+    await tap("Delen bewaren");
+    await page.getByText("Opgeslagen", { exact: true }).waitFor();
+    await width();
+    await page.getByText("Controleer mijn techniek").click();
+    await page.waitForURL(/coach\/review\/completed/);
+    await page.getByLabel("Oefening of set").selectOption("1");
+    await page.getByLabel("Feedback", { exact: true }).fill("Controleer je startpositie");
+    await tap("Feedback versturen");
+    await page.getByText("Controleer je startpositie", { exact: true }).waitFor();
+    await width();
+    await shot("/coach");
+    await page.getByText(/Feedback nog niet gelezen/).waitFor();
+    assert.equal(await page.getByText("Controleer mijn techniek").count(), 0);
+    await shot("/workout/live");
+    await page.getByText("Feedback van je coach", { exact: true }).first().click();
+    await page.getByText("Houd je polsen recht").waitFor();
+    await tap("Markeer als gelezen");
+    await shot("/routines/r1");
+    await page.getByText(/3 × 8 · 75 kg/).waitFor();
+    await page.getByText(/3 × 8 · 80 kg/).waitFor();
+    await width();
+    assert.deepEqual(issues, []);
+    console.log(
+      "Coaching: private rating, sharing, video deletion, review tasks, set feedback and change history passed",
+    );
+  } finally {
+    await browser.close();
+  }
+})().catch((err) => {
+  console.error(err);
+  process.exitCode = 1;
+});

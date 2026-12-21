@@ -29,6 +29,8 @@ export async function GET(request: Request) {
     );
   }
 
+  const { error: cleanupError } = await supabase.rpc("sweep_coach_clips");
+  if (cleanupError) console.error("Clip cleanup failed", cleanupError.code);
   const now = new Date();
   const appWeekday = (now.getUTCDay() + 6) % 7; // 0 = maandag
   const todayStart = new Date(
@@ -109,9 +111,7 @@ export async function GET(request: Request) {
   }
 
   // 2) Inactiviteit (precies 3 of 7 dagen) — geen dubbele nudge.
-  const candidates = [...enabled.keys()].filter(
-    (u) => !reminded.has(u) && !trainedToday.has(u),
-  );
+  const candidates = [...enabled.keys()].filter((u) => !reminded.has(u) && !trainedToday.has(u));
   if (candidates.length) {
     const { data: lastSessions } = await supabase
       .from("workout_sessions")
@@ -126,9 +126,7 @@ export async function GET(request: Request) {
     for (const uid of candidates) {
       const last = lastByUser.get(uid);
       if (!last) continue;
-      const daysSince = Math.floor(
-        (now.getTime() - new Date(last).getTime()) / 86400000,
-      );
+      const daysSince = Math.floor((now.getTime() - new Date(last).getTime()) / 86400000);
       if (daysSince === 3 || daysSince === 7) {
         const lang = enabled.get(uid)!;
         const data = { days: String(daysSince) };

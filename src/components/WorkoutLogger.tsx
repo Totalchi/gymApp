@@ -1,4 +1,6 @@
 "use client";
+import { FeedbackList } from "./CoachTools";
+import type { Note } from "@/lib/coaching";
 import { usePhotoKit } from "./PlanPhotos";
 import type { Snapshot } from "@/lib/program";
 import {
@@ -162,6 +164,7 @@ function fmtTime(total: number): string {
 }
 
 export function WorkoutLogger({
+  coachTips = [],
   sessionId,
   owner,
   offlineKit,
@@ -176,6 +179,7 @@ export function WorkoutLogger({
   initialDuration,
   performedAt,
 }: {
+  coachTips?: Note[];
   sessionId: string;
   owner: string;
   offlineKit?: Kit;
@@ -1469,6 +1473,18 @@ export function WorkoutLogger({
                   )}
                 </div>
               </header>
+              {coachTips.some((n) => n.exercise_id === g.exerciseId) && (
+                <details className="px-3 py-1">
+                  <summary className="text-primary text-sm py-3 cursor-pointer">
+                    {en ? "Coach feedback" : "Feedback van je coach"}
+                  </summary>
+                  <FeedbackList
+                    notes={coachTips.filter((n) => n.exercise_id === g.exerciseId).slice(0, 5)}
+                    en={en}
+                    unit={unit}
+                  />
+                </details>
+              )}
 
               {g.instruction && (
                 <p className="border-b border-line px-4 py-2 text-sm text-muted whitespace-pre-wrap">

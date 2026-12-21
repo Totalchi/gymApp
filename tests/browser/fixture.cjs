@@ -7,6 +7,65 @@ let program = null,
   starter = null,
   changes = null;
 const goals = [];
+let coaching = false;
+const coachLinks = [
+  {
+    id: "mentor",
+    coach_id: "guide",
+    client_id: user.id,
+    status: "active",
+    share_metrics: false,
+    share_photos: false,
+  },
+  {
+    id: "athlete",
+    coach_id: user.id,
+    client_id: "client",
+    status: "active",
+    share_metrics: false,
+    share_photos: false,
+  },
+];
+const reviews = [
+  {
+    session_id: "completed",
+    relation_id: "athlete",
+    client_id: "client",
+    comment: "Controleer mijn techniek",
+    wants_reply: true,
+    feeling: "heavy",
+    updated_at: new Date().toISOString(),
+  },
+];
+const tips = [
+  {
+    id: "old",
+    relation_id: "mentor",
+    session_id: "past",
+    exercise_position: 0,
+    exercise_id: "ex0",
+    exercise_name: "Barbell Bench Press",
+    set_number: 1,
+    body: "Houd je polsen recht",
+    created_at: new Date().toISOString(),
+    seen: false,
+  },
+];
+const planEvents = [
+  {
+    id: "change",
+    routine_name: "Push",
+    day_name: "Maandag",
+    exercise_name: "Bench",
+    changed_at: new Date().toISOString(),
+    prior: { sets: 3, reps: 8, weight: 75, position: 0 },
+    current_plan: { sets: 3, reps: 8, weight: 80, position: 0 },
+    seen: false,
+  },
+];
+let clips = [],
+  checked = [];
+
 let contexts = [];
 const sections = [
   "exercises",
@@ -158,7 +217,85 @@ http
       res.end(JSON.stringify({ Key: url.pathname }));
       return;
     }
+    const matching = (list) =>
+      list.filter((r) =>
+        ["id", "session_id", "relation_id", "coach_id", "client_id"].every((k) => {
+          const f = q.get(k);
+          return !f || (f.startsWith("eq.") ? f.slice(3) === r[k] : f.includes(r[k]));
+        }),
+      );
     switch (endpoint) {
+      case "coach-mode":
+        coaching = true;
+        saved = sets;
+        active.completed_at = null;
+        break;
+      case "coach_clients":
+        if (req.method === "PATCH") Object.assign(coachLinks[0], JSON.parse(body));
+        response = rows(coaching ? matching(coachLinks) : []);
+        break;
+      case "training_reviews": {
+        if (req.method === "POST") {
+          const input = JSON.parse(body);
+          const i = reviews.findIndex((r) => r.session_id === input.session_id);
+          const next = { ...input, client_id: user.id, updated_at: new Date().toISOString() };
+          if (i === -1) reviews.push(next);
+          else reviews[i] = next;
+          response = rows([next]);
+          break;
+        }
+        if (req.method === "PATCH") Object.assign(matching(reviews)[0], JSON.parse(body));
+        response = rows(coaching ? matching(reviews) : []);
+        break;
+      }
+      case "coach_feedback": {
+        if (req.method === "POST") {
+          const item = JSON.parse(body);
+          tips.push({
+            ...item,
+            id: "new",
+            exercise_name: "Bench",
+            created_at: new Date().toISOString(),
+            seen: false,
+          });
+          break;
+        }
+        if (req.method === "PATCH") matching(tips)[0].seen = true;
+        response = rows(coaching ? matching(tips) : []);
+        break;
+      }
+      case "coach_changes":
+        if (req.method === "PATCH") planEvents[0].seen = true;
+        response = rows(coaching ? planEvents : []);
+        break;
+      case "coach_clips":
+        if (req.method === "POST") {
+          clips = [
+            {
+              ...JSON.parse(body),
+              id: "clip",
+              client_id: user.id,
+              created_at: new Date().toISOString(),
+              expires_at: new Date(Date.now() + 604800000).toISOString(),
+            },
+          ];
+          response = rows(clips);
+          break;
+        }
+        if (req.method === "DELETE") {
+          response = rows(clips);
+          clips = [];
+          break;
+        }
+        response = rows(matching(clips));
+        break;
+      case "coach_checks":
+        if (req.method === "POST")
+          checked = [{ ...JSON.parse(body), checked_at: new Date().toISOString() }];
+        if (req.method === "DELETE") checked = [];
+        response = rows(matching(checked));
+        break;
+
       case "progress_photos":
         if (req.method === "POST") progressPhotos.push(JSON.parse(body));
         response = rows(progressPhotos.filter((p) => !q.has("id") || q.get("id") === "eq." + p.id));
@@ -170,6 +307,15 @@ http
         response = user;
         break;
       case "profiles":
+        if (coaching && !q.get("id")?.includes("test-user")) {
+          response = rows(
+            matching([
+              { id: "guide", display_name: "Milan" },
+              { id: "client", display_name: "Noor" },
+            ]),
+          );
+          break;
+        }
         if (req.method === "PATCH") {
           const payload = JSON.parse(body);
           if (payload.username === "taken") {
@@ -304,6 +450,16 @@ http
         ]);
         break;
       case "workout_sessions":
+        if (coaching && q.get("id") === "eq.completed") {
+          response = rows([
+            { ...dates[0], id: "completed", user_id: "client", notes: "Training note" },
+          ]);
+          break;
+        }
+        if (coaching && q.get("id") === "eq.past") {
+          response = rows([{ ...dates[0], id: "past" }]);
+          break;
+        }
         if (q.has("workout_sets.exercise_id")) {
           response = rows(
             dates

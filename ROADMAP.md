@@ -1,6 +1,6 @@
 # GymApp · Voortgang van het verbeterplan
 
-**46 gebouwd · 3 gedeeltelijk · 12 open**
+**51 gebouwd · 4 gedeeltelijk · 6 open**
 
 De nummers volgen het rapport van 20 december 2026. Gebouwd betekent dat de functie in deze versie zit. De mobiele controles gebruiken Chromium en een gesimuleerde server. Tests met sporters en fysieke Apple-toestellen staan apart.
 
@@ -24,12 +24,15 @@ De nummers volgen het rapport van 20 december 2026. Gebouwd betekent dat de func
 16. Kies [Prestaties vergelijken](https://gymtotalchi.vercel.app/compare). Open onder een training **Locatie en toestel toevoegen** en voer bijvoorbeeld Gent, A4 en Met pauze in. Filter daarna op A4.
 17. Ga naar [Jouw gegevens](https://gymtotalchi.vercel.app/transfer). Kies **CSV inlezen**, download het voorbeeld en controleer de herkende sets. Pas na bevestiging wordt iets toegevoegd.
 18. Synchroniseer al je toestellen. Kies **Back-up downloaden** en bewaar het onversleutelde JSON-bestand privé. **Herstellen** toont vooraf de ontbrekende gegevens en laat bestaande trainingen ongemoeid.
+19. Open via [Historie](https://gymtotalchi.vercel.app/history) een afgeronde training. Kies **Te licht**, **Goed** of **Te zwaar** en bewaar je evaluatie privé of vraag één coach om feedback.
+20. Open [Coaching](https://gymtotalchi.vercel.app/coach). Onder **Wat ziet …?** kies je per coach of je metingen en gemarkeerde foto’s deelt. Bestaande koppelingen starten ook met beide opties uit.
+21. Open als coach een taak, kies een oefening of set en geef feedback. Bekijk als sporter bij **Vandaag** de nieuwe feedback en schemawijzigingen. Tijdens het online trainen vind je de feedback terug bij de oefening.
 
 ## Eerstvolgende technische stappen
 
 1. Controleer grote trainingshistorieken in een aparte database en test de mobiele bediening met VoiceOver.
-2. Werk de takenlijst voor de coach en de korte evaluatie na de training uit.
-3. Koppel feedback aan afzonderlijke oefeningen en sets.
+2. Test de optionele videofunctie met een kleine groep, inclusief verwijderen en het verstrijken van de toegang.
+3. Werk persoonlijke tijdstippen, trainingsdagen en stille uren voor herinneringen uit.
 
 ## 1 · Betrouwbaarheid
 
@@ -96,12 +99,12 @@ De nummers volgen het rapport van 20 december 2026. Gebouwd betekent dat de func
 
 | Nr. | Onderdeel | Status | Resultaat of eerstvolgende test |
 |---:|---|---|---|
-| 47 | Geef de coach een takenlijst | Open | Laat zien wie een vraag heeft, welke training afwijkt van het schema en welke feedback nog openstaat. Pauzeweken tellen niet als achterstand. |
-| 48 | Voeg een korte evaluatie na de training toe | Open | Laat de sporter kiezen tussen “te licht”, “goed” of “te zwaar”, met optionele toelichting en expliciete keuze om te delen. |
-| 49 | Koppel feedback aan een oefening of set | Open | Laat een coach een opmerking koppelen aan de juiste training en set. De sporter kan die bij de volgende sessie openen. |
-| 50 | Toon de wijzigingen van een coach | Open | Toon vóór de volgende training de oude en nieuwe opdracht naast elkaar en vermeld de ingangsdatum. Bewaar de vorige versie. |
-| 51 | Maak delen per onderdeel inzichtelijk | Open | Geef een voorbeeld vanuit het perspectief van de ontvanger. Test apart notities, foto’s en metingen, ook nadat de koppeling is ingetrokken. |
-| 52 | Probeer videofeedback met een kleine groep | Open | Begin met één optionele video per oefening, alleen voor een gekozen coach. Voorzie verwijdering, een bewaartermijn en duidelijke toegangscontrole. |
+| 47 | Geef de coach een takenlijst | Gebouwd | Bekijk open vragen, nog ongelezen feedback en afwijkingen van toegewezen trainingen van de laatste 28 dagen. Rustdagen leveren geen taak op. |
+| 48 | Voeg een korte evaluatie na de training toe | Gebouwd | Bewaar een privébeoordeling met optionele toelichting. Kies zelf een coach en vraag desgewenst om een reactie. |
+| 49 | Koppel feedback aan een oefening of set | Gebouwd | Geef feedback bij de oorspronkelijke oefening of set. De sporter kan die bij de volgende online training teruglezen. |
+| 50 | Toon de wijzigingen van een coach | Gebouwd | Bekijk de oude en nieuwe opdracht met wijzigingsdatum op Vandaag en in het schema. |
+| 51 | Maak delen per onderdeel inzichtelijk | Gebouwd | Bekijk de deelinstellingen vanuit het perspectief van de ontvanger. Metingen en gemarkeerde foto’s hebben aparte toestemming per coach. |
+| 52 | Probeer videofeedback met een kleine groep | Gedeeltelijk | Eén optioneel fragment van maximaal 3 MB per oefening voor één coach, met verwijderknop en zeven dagen toegang. De praktijktest met een groep moet nog plaatsvinden. |
 | 53 | Laat gebruikers het menu vereenvoudigen | Gebouwd | Pas Meer per account op dit toestel aan. Zet onderdelen vast, verberg ze en herstel het standaardmenu. Account en instellingen blijven bereikbaar. |
 | 54 | Maak herinneringen persoonlijk | Open | Laat tijd, trainingsdagen en stille uren kiezen. Sla een herinnering over na een afgeronde training en test de overgang naar zomertijd. |
 | 55 | Laat voeding gisteren corrigeren | Gebouwd | Kies in Voeding een eerdere datum en bewerk dezelfde dagregistratie. |

@@ -19,3 +19,4 @@ node tests/browser/measurements.cjs
 node tests/browser/program.cjs
 node tests/browser/library.cjs
 node tests/browser/transfer.cjs
+node tests/browser/coaching.cjs

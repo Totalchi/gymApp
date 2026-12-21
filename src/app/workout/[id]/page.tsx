@@ -1,3 +1,4 @@
+import type { Note } from "@/lib/coaching";
 import type { Snapshot } from "@/lib/program";
 import { measureFields, isStandard } from "@/lib/measurement";
 import { UnitProvider } from "@/components/UnitProvider";
@@ -39,6 +40,24 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
     .order("set_number")
     .throwOnError();
 
+  const { data: coachLinks } = await supabase
+    .from("coach_clients")
+    .select("id")
+    .eq("client_id", user?.id ?? "")
+    .eq("status", "active");
+  const tips = coachLinks?.length
+    ? ((
+        await supabase
+          .from("coach_feedback")
+          .select("*")
+          .in(
+            "relation_id",
+            coachLinks.map((c) => c.id),
+          )
+          .order("created_at", { ascending: false })
+          .limit(200)
+      ).data ?? [])
+    : [];
   const setRows = (sets ?? []) as WorkoutSet[];
 
   // Oefening-meta (naam + foto).
@@ -207,6 +226,7 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
           key={session.id + (session.completed_at ? "-edit" : "-active")}
           owner={user!.id}
           sessionId={session.id}
+          coachTips={tips as Note[]}
           editing={Boolean(session.completed_at)}
           initialDuration={session.duration_seconds ?? 0}
           performedAt={session.performed_at}

@@ -1,3 +1,4 @@
+import { AthleteReview } from "@/components/CoachBoard";
 import { compareTargets, validSnapshot, type Snapshot } from "@/lib/program";
 import { PlanReview } from "@/components/PlanReview";
 import { describeSet, isStandard } from "@/lib/measurement";
@@ -157,6 +158,22 @@ export default async function WorkoutDonePage({
         <p className="mt-3 text-sm text-muted">
           {lang === "en" ? "Working volume" : "Werkvolume"} · {amount(volumeOf(sets))}
         </p>
+        {user && (
+          <AthleteReview
+            user={user.id}
+            en={en}
+            session={id}
+            unit={unit}
+            exercises={[
+              ...new Map(
+                thisSets.map((s) => [
+                  s.exercise_id,
+                  { id: s.exercise_id, name: s.exercise_name ?? s.exercise_id },
+                ]),
+              ).values(),
+            ]}
+          />
+        )}
         {!!improved.length && (
           <section className="mt-5 card-flat p-4 text-left">
             <h2 className="font-semibold text-primary">
