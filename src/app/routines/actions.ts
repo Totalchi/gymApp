@@ -535,18 +535,3 @@ function toNum(v: FormDataEntryValue | null): number | null {
   const n = parseFloat(s);
   return Number.isFinite(n) ? n : null;
 }
-
-export async function setRotation(formData: FormData) {
-  const { supabase, user } = await requireUser();
-  const id = String(formData.get("id"));
-  await supabase
-    .from("routines")
-    .update({ rotate_days: formData.get("rotate") === "yes" })
-    .eq("id", id)
-    .eq("user_id", user.id)
-    .select("id")
-    .single()
-    .throwOnError();
-  revalidatePath("/dashboard");
-  revalidatePath("/routines/" + id);
-}

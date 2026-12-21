@@ -389,7 +389,7 @@ http
       case "routines":
         if (req.method === "PATCH") {
           rotating = JSON.parse(body).rotate_days;
-          response = rows([{ id: "r1" }]);
+          response = rows([{ id: "r1", rotate_days: rotating }]);
           break;
         }
         response = rows([

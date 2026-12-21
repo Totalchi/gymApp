@@ -243,17 +243,13 @@ const assert = require("node:assert/strict");
       await button.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
       const [saved] = await Promise.all([
         page.waitForResponse(
-          (res) => res.url() === url + "/routines/r1" && res.request().method() === "POST",
+          (res) => res.url().includes("/rest/v1/routines?") && res.request().method() === "PATCH",
         ),
         button.click(),
       ]);
       assert.equal(saved.ok(), true);
-      await saved.finished();
+      assert.equal(saved.request().postDataJSON().rotate_days, next === "Gebruik weekdagen");
       await page.getByRole("button", { name: next, exact: true }).waitFor();
-      assert.equal(
-        await page.locator('input[name="rotate"]').inputValue(),
-        next === "Gebruik weekdagen" ? "no" : "yes",
-      );
     }
     await verifyRotation("Volg vaste volgorde", "Gebruik weekdagen");
     await verifyRotation("Gebruik weekdagen", "Volg vaste volgorde");
