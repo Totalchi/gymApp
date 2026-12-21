@@ -161,8 +161,8 @@ export function GoalForm({
                 : "Maandag tot zondag. Alleen afgeronde trainingen tellen mee."
               : lift
                 ? en
-                  ? "Best working set. Warm-ups are excluded."
-                  : "Je beste werkset telt. Opwarmsets tellen niet mee."
+                  ? "Best working set using Weight and reps. Warm-ups are excluded."
+                  : "Je beste werkset met ‘Gewicht en reps’ telt. Opwarmsets tellen niet mee."
                 : ""}
           </p>
           <button type="submit" className="btn-primary w-full" disabled={lift && !exercises.length}>

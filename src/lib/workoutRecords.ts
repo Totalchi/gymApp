@@ -1,3 +1,4 @@
+import { isStandard, type Measurement } from "@/lib/measurement";
 import { allPages } from "@/lib/pages";
 import { estimateOneRepMax } from "./rir";
 import type { createClient } from "./supabase/server";
@@ -5,21 +6,21 @@ export async function recordPRs(
   supabase: Awaited<ReturnType<typeof createClient>>,
   user: { id: string },
   sessionId: string,
-  sets: {
+  sets: (Measurement & {
     exercise_id: string;
     exercise_name: string | null;
     set_type: string;
     weight: number | null;
     reps: number | null;
     rir: number | null;
-  }[],
+  })[],
 ) {
   // PR-detectie: een nieuw geschat 1RM-record op een oefening → 🏆 melding.
   try {
     const sessionBest: Record<string, number> = {};
     const nameById: Record<string, string | null> = {};
     for (const s of sets) {
-      if (s.set_type === "warmup") continue;
+      if (!isStandard(s) || s.set_type === "warmup") continue;
       const e = estimateOneRepMax(s.weight ?? 0, s.reps ?? 0, s.rir ?? 0);
       if (e > (sessionBest[s.exercise_id] ?? 0)) sessionBest[s.exercise_id] = e;
       nameById[s.exercise_id] = s.exercise_name;
@@ -34,6 +35,7 @@ export async function recordPRs(
           )
           .in("exercise_id", exIds)
           .eq("session.user_id", user.id)
+          .eq("measurement", "standard")
           .eq("completed", true)
           .not("session.completed_at", "is", null)
           .neq("session_id", sessionId)

@@ -1,7 +1,8 @@
+import { timed, type Measurement } from "./measurement";
 import { gymDay, volumeOf } from "./training";
 import { MUSCLE_GROUPS } from "./types";
 export type Muscle = (typeof MUSCLE_GROUPS)[number];
-export type WorkRow = {
+export type WorkRow = Measurement & {
   exercise_id: string;
   exercise_name: string | null;
   exercise: { name: string; primary_muscles: string[] | null } | null;
@@ -43,8 +44,7 @@ export function filterWork(rows: WorkRow[], userId: string, since: string | null
       s.session.user_id !== userId ||
       !s.completed ||
       s.set_type === "warmup" ||
-      !s.reps ||
-      s.reps < 1 ||
+      (!timed(s) && (!s.reps || s.reps < 1)) ||
       (s.weight ?? 0) < 0
     )
       return false;

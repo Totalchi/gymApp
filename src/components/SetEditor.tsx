@@ -1,4 +1,15 @@
 "use client";
+import {
+  labelFor,
+  modes,
+  describeSet,
+  special,
+  timed,
+  isStandard,
+  type Mode,
+} from "@/lib/measurement";
+import { MeasuredFields, LoadHint } from "./MeasuredFields";
+import { toKg } from "@/lib/units";
 import { computeRir } from "@/lib/rir";
 import { useState } from "react";
 import { Check, ChevronDown, Copy, Flame, Minus, Plus, Repeat2, Trash2, Undo2 } from "lucide-react";
@@ -96,6 +107,8 @@ export function SetEditor({
   step,
   onStep,
   onChange,
+  onMode,
+  onApply,
   onSelectWeight,
   onCheck,
   onAdd,
@@ -113,6 +126,8 @@ export function SetEditor({
   step: number;
   onStep: (n: number) => void;
   onChange: (si: number, patch: Partial<SetRow>) => void;
+  onApply: (si: number) => void;
+  onMode: (si: number, mode: Mode) => void;
   onSelectWeight: (si: number) => void;
   onCheck: (si: number) => boolean;
   onAdd: () => void;
@@ -141,6 +156,7 @@ export function SetEditor({
   const repeat =
     last &&
     last.setType === "normal" &&
+    !special(last) &&
     open < 0 &&
     Number.isInteger(Number(last.reps)) &&
     Number(last.reps) > 0 &&
@@ -153,7 +169,19 @@ export function SetEditor({
     failure: "Failure",
   };
   const summary = (r: SetRow) =>
-    (r.weight ? r.weight + " " + unit + " × " : "") + (r.reps || "—") + (r.weight ? "" : " reps");
+    !isStandard(r)
+      ? describeSet(
+          {
+            ...r,
+            weight: toKg(r.weight ? Number(r.weight) : null, unit),
+            reps: r.reps ? Number(r.reps) : null,
+          },
+          unit,
+          en,
+        )
+      : (r.weight ? r.weight + " " + unit + " × " : "") +
+        (r.reps || "—") +
+        (r.weight ? "" : " reps");
   function show(si: number | null, scroll = true) {
     setChosen(si);
     setInvalid(null);
@@ -171,6 +199,18 @@ export function SetEditor({
       setInvalid(si);
       requestAnimationFrame(() => {
         const s = rows[si];
+        if (special(s)) {
+          const key =
+            s.measurement === "sides"
+              ? s.left_reps == null
+                ? "left_reps"
+                : "right_reps"
+              : s.measurement === "distance" && !s.distance_m
+                ? "distance_m"
+                : "elapsed_s";
+          document.getElementById("measure-" + gi + "-" + si + "-" + key)?.focus();
+          return;
+        }
         const field = Number(s.weight) < 0 ? "weight" : Number(s.rir) < 0 ? "rir" : "reps";
         document.getElementById(field + "-" + gi + "-" + si)?.focus();
       });
@@ -188,8 +228,15 @@ export function SetEditor({
               })?.rir
             : null;
         const working = rows.slice(0, si).filter((x) => x.setType !== "warmup").length;
-        const before = rows.slice(0, si).findLast((x) => x.setType === "normal" && x.completed);
-        const prev = row.setType === "warmup" ? undefined : previous[working];
+        const before = rows
+          .slice(0, si)
+          .findLast(
+            (x) =>
+              x.setType === "normal" &&
+              x.completed &&
+              (x.measurement ?? "standard") === (row.measurement ?? "standard"),
+          );
+        const prev = !isStandard(row) || row.setType === "warmup" ? undefined : previous[working];
         const copy =
           before && row.setType === "normal"
             ? { weight: before.weight, reps: before.reps }
@@ -201,6 +248,7 @@ export function SetEditor({
           setInvalid(null);
           onChange(si, patch);
         };
+        const following = rows.slice(si + 1).filter((r) => !r.completed && r.setType === "normal");
         const checkProps = {
           "aria-label": t("log.check") + " " + (si + 1),
           "aria-pressed": row.completed,
@@ -217,7 +265,7 @@ export function SetEditor({
                 className="flex min-h-11 min-w-0 flex-1 items-center gap-3 px-2 text-sm"
               >
                 <span className="text-muted">{label}</span>
-                <strong className="ml-auto tabular-nums">{summary(row)}</strong>
+                <strong className="ml-auto min-w-0 break-words tabular-nums">{summary(row)}</strong>
                 {row.rir !== "" && <span className="text-xs text-muted">RIR {row.rir}</span>}
               </button>
               <button
@@ -259,12 +307,12 @@ export function SetEditor({
                   ))}
                 </select>
               </label>
-              {target && row.setType === "normal" && (
+              {!special(row) && target && row.setType === "normal" && (
                 <span className="text-xs text-muted">
                   {en ? "Goal" : "Doel"} {target}
                 </span>
               )}
-              {copy && !row.completed && (
+              {!special(row) && copy && !row.completed && (
                 <button
                   type="button"
                   onClick={() => edit({ ...copy, rir: "" })}
@@ -293,134 +341,203 @@ export function SetEditor({
                 </button>
               )}
             </div>
-            <div className="set-values grid grid-cols-2 items-end gap-2">
-              <div className="min-w-0">
-                <div className="mb-1 flex min-h-8 items-center justify-between text-xs text-muted">
-                  <span className="font-semibold">{unit.toUpperCase()}</span>
-                  <label className="relative flex min-h-9 items-center gap-0.5 rounded-lg px-1 text-primary focus-within:outline">
-                    ±{step}
-                    <ChevronDown size={13} />
-                    <select
-                      className="absolute inset-0 w-full cursor-pointer opacity-0"
-                      aria-label={en ? "Weight increment" : "Gewichtsstap"}
-                      value={step}
-                      onChange={(e) => onStep(Number(e.target.value))}
-                    >
-                      {weights.map((n) => (
-                        <option key={n} value={n}>
-                          ±{n} {unit}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-                <StepField
-                  id={"weight-" + gi + "-" + si}
-                  decimal
-                  label={unit}
-                  increment={step}
-                  value={row.weight}
-                  placeholder="0"
-                  onChange={(weight) => edit({ weight })}
-                  onFocus={() => onSelectWeight(si)}
-                  onEnter={() => document.getElementById("reps-" + gi + "-" + si)?.focus()}
-                />
-              </div>
-              <div className="min-w-0">
-                <span className="mb-1 flex min-h-9 items-center text-xs font-semibold uppercase text-muted">
-                  {t("wk.reps")}
-                </span>
-                <StepField
-                  id={"reps-" + gi + "-" + si}
-                  label={t("wk.reps")}
-                  min={1}
-                  value={row.reps}
-                  placeholder="–"
-                  onChange={(reps) => edit({ reps })}
-                  onEnter={() => {
-                    if (!row.completed) check(si);
-                    else document.getElementById("reps-" + gi + "-" + si)?.blur();
-                  }}
-                />
-              </div>
-            </div>
-            {!row.reps && (
-              <div className="mt-2 grid grid-cols-5 gap-1">
-                {repOptions(row.setType === "normal" ? target : null).map((n) => (
-                  <button
-                    key={n}
-                    type="button"
-                    aria-label={n + " reps"}
-                    className="min-h-11 rounded-xl bg-surface2 text-sm font-semibold text-primary"
-                    onClick={() => edit({ reps: String(n) })}
-                  >
-                    {n}
-                  </button>
+            <label className="relative mb-2 flex min-h-11 items-center justify-between gap-2 rounded-xl bg-canvas px-3 text-xs font-medium text-muted focus-within:ring-2 focus-within:ring-primary">
+              <span>{en ? "Track" : "Meten"}</span>
+              <span className="flex items-center gap-1 text-right font-semibold text-primary">
+                {labelFor(row.measurement ?? "standard", en)} <ChevronDown size={14} />
+              </span>
+              <select
+                aria-label={en ? "Measurement" : "Meetwijze"}
+                disabled={row.completed}
+                className="absolute inset-0 w-full cursor-pointer opacity-0"
+                value={row.measurement ?? "standard"}
+                onChange={(e) => {
+                  setInvalid(null);
+                  onMode(si, e.target.value as Mode);
+                }}
+              >
+                {modes.map((m) => (
+                  <option key={m} value={m}>
+                    {labelFor(m, en)}
+                  </option>
                 ))}
-              </div>
-            )}
-            {row.setType === "normal" &&
-              rows.slice(si + 1).some((r) => !r.completed && r.setType === "normal") &&
-              (row.weight || row.reps) && (
-                <div className="mt-1 flex flex-wrap items-center justify-between gap-1 text-xs text-muted">
-                  <span className="inline-flex items-center gap-1">
-                    <Copy size={13} />
-                    {en ? "Next sets" : "Volgende sets"}
-                  </span>
-                  <div className="flex items-center">
-                    {(["weight", "reps", "both"] as const).map((field) => {
-                      const label =
-                        field === "both"
-                          ? en
-                            ? "Both"
-                            : "Beide"
-                          : field === "weight"
-                            ? unit
-                            : "Reps";
-                      return (
-                        <button
-                          type="button"
-                          key={field}
-                          disabled={
-                            (field !== "reps" && !row.weight) || (field !== "weight" && !row.reps)
-                          }
-                          className="min-h-11 min-w-11 rounded-lg px-2 font-semibold text-primary disabled:opacity-40 active:bg-primary/15"
-                          onClick={() => onCopy(si, field)}
-                          aria-label={
-                            (en ? "Copy to next sets · " : "Kopieer naar volgende sets · ") + label
-                          }
+              </select>
+            </label>
+            {special(row) ? (
+              <MeasuredFields row={row} edit={edit} prefix={"measure-" + gi + "-" + si} />
+            ) : (
+              <>
+                <div className="set-values grid grid-cols-2 items-end gap-2">
+                  <div className="min-w-0">
+                    <div className="mb-1 flex min-h-8 items-center justify-between text-xs text-muted">
+                      <span className="font-semibold">
+                        {unit.toUpperCase()}{" "}
+                        {row.measurement === "added"
+                          ? "+"
+                          : row.measurement === "assisted"
+                            ? en
+                              ? "assist"
+                              : "hulp"
+                            : ""}
+                      </span>
+                      <label className="relative flex min-h-9 items-center gap-0.5 rounded-lg px-1 text-primary focus-within:outline">
+                        ±{step}
+                        <ChevronDown size={13} />
+                        <select
+                          className="absolute inset-0 w-full cursor-pointer opacity-0"
+                          aria-label={en ? "Weight increment" : "Gewichtsstap"}
+                          value={step}
+                          onChange={(e) => onStep(Number(e.target.value))}
                         >
-                          {label}
-                        </button>
-                      );
-                    })}
+                          {weights.map((n) => (
+                            <option key={n} value={n}>
+                              ±{n} {unit}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                    <StepField
+                      id={"weight-" + gi + "-" + si}
+                      decimal
+                      label={unit}
+                      increment={step}
+                      value={row.weight}
+                      placeholder="0"
+                      onChange={(weight) => edit({ weight })}
+                      onFocus={() => onSelectWeight(si)}
+                      onEnter={() => document.getElementById("reps-" + gi + "-" + si)?.focus()}
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="mb-1 flex min-h-9 items-center text-xs font-semibold uppercase text-muted">
+                      {t("wk.reps")}
+                    </span>
+                    <StepField
+                      id={"reps-" + gi + "-" + si}
+                      label={t("wk.reps")}
+                      min={1}
+                      value={row.reps}
+                      placeholder="–"
+                      onChange={(reps) => edit({ reps })}
+                      onEnter={() => {
+                        if (!row.completed) check(si);
+                        else document.getElementById("reps-" + gi + "-" + si)?.blur();
+                      }}
+                    />
                   </div>
                 </div>
+                {!row.reps && (
+                  <div className="mt-2 grid grid-cols-5 gap-1">
+                    {repOptions(row.setType === "normal" ? target : null).map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        aria-label={n + " reps"}
+                        className="min-h-11 rounded-xl bg-surface2 text-sm font-semibold text-primary"
+                        onClick={() => edit({ reps: String(n) })}
+                      >
+                        {n}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {row.setType === "normal" &&
+                  isStandard(row) &&
+                  following.some(isStandard) &&
+                  (row.weight || row.reps) && (
+                    <div className="mt-1 flex flex-wrap items-center justify-between gap-1 text-xs text-muted">
+                      <span className="inline-flex items-center gap-1">
+                        <Copy size={13} />
+                        {en ? "Next sets" : "Volgende sets"}
+                      </span>
+                      <div className="flex items-center">
+                        {(["weight", "reps", "both"] as const).map((field) => {
+                          const label =
+                            field === "both"
+                              ? en
+                                ? "Both"
+                                : "Beide"
+                              : field === "weight"
+                                ? unit
+                                : "Reps";
+                          return (
+                            <button
+                              type="button"
+                              key={field}
+                              disabled={
+                                (field !== "reps" && !row.weight) ||
+                                (field !== "weight" && !row.reps)
+                              }
+                              className="min-h-11 min-w-11 rounded-lg px-2 font-semibold text-primary disabled:opacity-40 active:bg-primary/15"
+                              onClick={() => onCopy(si, field)}
+                              aria-label={
+                                (en ? "Copy to next sets · " : "Kopieer naar volgende sets · ") +
+                                label
+                              }
+                            >
+                              {label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+              </>
+            )}
+            <LoadHint row={row} />
+            {!isStandard(row) &&
+              !row.completed &&
+              row.setType === "normal" &&
+              following.length > 0 && (
+                <button
+                  type="button"
+                  className="mt-1 flex min-h-11 w-full items-center justify-center gap-1 rounded-xl text-sm font-semibold text-primary"
+                  onClick={() => onApply(si)}
+                >
+                  <Copy size={15} />
+                  {en ? "Copy to next open sets" : "Kopieer naar volgende open sets"} (
+                  {following.length})
+                </button>
               )}
             {invalid === si && (
               <p role="alert" className="mt-2 text-sm text-danger">
-                {t("log.invalid")}
+                {timed(row)
+                  ? en
+                    ? "Enter positive whole numbers."
+                    : "Vul positieve gehele getallen in."
+                  : row.measurement === "sides"
+                    ? en
+                      ? "Check weight and both rep counts. At least one rep is required."
+                      : "Controleer gewicht en beide kanten. Doe minstens één herhaling."
+                    : isStandard(row)
+                      ? t("log.invalid")
+                      : en
+                        ? "Enter a positive weight and whole reps."
+                        : "Vul een positief gewicht en hele herhalingen in."}
               </p>
             )}
             <div className="mt-2 flex items-center gap-2">
-              <label className="rir-field flex h-11 shrink-0 items-center gap-1 rounded-xl border border-line bg-canvas px-2 text-xs text-muted">
-                RIR
-                <input
-                  id={"rir-" + gi + "-" + si}
-                  type="number"
-                  inputMode="decimal"
-                  min="0"
-                  step="any"
-                  aria-label="RIR"
-                  aria-describedby={"rir-help-" + gi + "-" + si}
-                  title={en ? "Reps in reserve (optional)" : "Herhalingen in reserve (optioneel)"}
-                  onFocus={(e) => e.currentTarget.select()}
-                  value={row.rir}
-                  onChange={(e) => edit({ rir: e.target.value })}
-                  placeholder="–"
-                  className="h-full w-9 text-center text-base font-semibold text-fg"
-                />
-              </label>
+              {!timed(row) && (
+                <label className="rir-field flex h-11 shrink-0 items-center gap-1 rounded-xl border border-line bg-canvas px-2 text-xs text-muted">
+                  RIR
+                  <input
+                    id={"rir-" + gi + "-" + si}
+                    type="number"
+                    inputMode="decimal"
+                    min="0"
+                    step="any"
+                    aria-label="RIR"
+                    aria-describedby={"rir-help-" + gi + "-" + si}
+                    title={en ? "Reps in reserve (optional)" : "Herhalingen in reserve (optioneel)"}
+                    onFocus={(e) => e.currentTarget.select()}
+                    value={row.rir}
+                    onChange={(e) => edit({ rir: e.target.value })}
+                    placeholder="–"
+                    className="h-full w-9 text-center text-base font-semibold text-fg"
+                  />
+                </label>
+              )}
               <button
                 type="button"
                 {...checkProps}
@@ -442,21 +559,23 @@ export function SetEditor({
                 )}
               </button>
             </div>
-            <p
-              id={"rir-help-" + gi + "-" + si}
-              className="rir-help mt-2 text-xs leading-relaxed text-muted"
-            >
-              {en
-                ? "How many more reps could you have done? Enter your own estimate or leave blank."
-                : "Hoeveel herhalingen had je nog gekund? Vul je eigen inschatting in of laat leeg."}
-              {estimate != null && (
-                <strong>
-                  {" "}
-                  · {en ? "Calculated estimate" : "Berekende schatting"} {estimate}
-                </strong>
-              )}
-            </p>
-            {targetRir != null && row.setType === "normal" && (
+            {!timed(row) && (
+              <p
+                id={"rir-help-" + gi + "-" + si}
+                className="rir-help mt-2 text-xs leading-relaxed text-muted"
+              >
+                {en
+                  ? "How many more reps could you have done? Enter your own estimate or leave blank."
+                  : "Hoeveel herhalingen had je nog gekund? Vul je eigen inschatting in of laat leeg."}
+                {estimate != null && (
+                  <strong>
+                    {" "}
+                    · {en ? "Calculated estimate" : "Berekende schatting"} {estimate}
+                  </strong>
+                )}
+              </p>
+            )}
+            {!timed(row) && targetRir != null && row.setType === "normal" && (
               <p className="pt-1 text-xs text-muted">
                 {en ? "Target" : "Doel"} · {targetRir} RIR
               </p>
@@ -464,6 +583,19 @@ export function SetEditor({
           </div>
         );
       })}
+      {last && special(last) && last.setType === "normal" && open < 0 && !editing && (
+        <button
+          type="button"
+          onClick={() => {
+            onRepeat(0);
+            show(null, false);
+          }}
+          className="mt-2 flex min-h-12 w-full flex-wrap items-center justify-center gap-1 rounded-xl bg-primary px-2 py-2 text-sm font-bold text-primary-fg"
+        >
+          <Repeat2 size={15} />
+          {en ? "Log again" : "Nog eens loggen"} · {summary(last)}
+        </button>
+      )}
       {repeat && !editing && (
         <div className="mt-2 grid grid-cols-[auto_1fr_auto] items-stretch gap-1">
           {[-1, 0, 1].map((delta) => {
@@ -517,17 +649,19 @@ export function SetEditor({
           <Plus size={17} />
           {en ? "Add set" : "Set toevoegen"}
         </button>
-        <button
-          type="button"
-          className="flex min-h-11 items-center gap-1 px-2 text-xs font-medium text-muted"
-          onClick={() => {
-            onWarmup();
-            show(0);
-          }}
-        >
-          <Flame size={16} className="text-warning" />
-          {en ? "Warm-up" : "Opwarming"}
-        </button>
+        {rows.every(isStandard) && (
+          <button
+            type="button"
+            className="flex min-h-11 items-center gap-1 px-2 text-xs font-medium text-muted"
+            onClick={() => {
+              onWarmup();
+              show(0);
+            }}
+          >
+            <Flame size={16} className="text-warning" />
+            {en ? "Warm-up" : "Opwarming"}
+          </button>
+        )}
         {rows.length > 1 && (
           <button
             type="button"

@@ -1,3 +1,4 @@
+import { validMeasurement, loadVolume, timed, type Measurement } from "./measurement";
 export const gymZone = "Europe/Brussels";
 const formatter = new Intl.DateTimeFormat("sv-SE", { timeZone: gymZone });
 
@@ -27,7 +28,7 @@ export function trainingStreak(days: Set<string>, today: string) {
   return count;
 }
 
-type SetValues = {
+type SetValues = Measurement & {
   weight: number | null;
   reps: number | null;
   unilateral?: boolean | null;
@@ -36,17 +37,13 @@ type SetValues = {
 };
 
 export function volumeOf(sets: SetValues[]) {
-  return sets.reduce(
-    (sum, s) =>
-      s.completed === false ? sum : sum + (s.weight ?? 0) * (s.reps ?? 0) * (s.unilateral ? 2 : 1),
-    0,
-  );
+  return sets.reduce((sum, s) => (s.completed === false ? sum : sum + loadVolume(s)), 0);
 }
 
 export function validPerformedSet(s: SetValues) {
   return (
-    Number.isInteger(s.reps) &&
-    (s.reps ?? 0) > 0 &&
+    validMeasurement(s) &&
+    (!timed(s) || s.rir == null) &&
     [s.weight, s.rir].every((v) => v == null || (Number.isFinite(v) && v >= 0))
   );
 }

@@ -1,5 +1,6 @@
+import { measureFields, isStandard, special, type Measurement } from "./measurement";
 import type { SetType } from "./types";
-export interface SetRow {
+export interface SetRow extends Measurement {
   kg?: number | null;
   maxKg?: number | null;
   source?: "kg" | "lb" | null;
@@ -19,6 +20,7 @@ export function extraSet(rows: SetRow[]): SetRow {
     rows.findLast((s) => s.setType === "normal") ??
     rows.findLast((s) => s.setType === "failure");
   return {
+    ...(last && !isStandard(last) ? measureFields(last) : {}),
     reps: last?.reps ?? "",
     weight: last?.weight ?? "",
     oneRm: last?.oneRm ?? "",
@@ -39,12 +41,15 @@ export function repOptions(target: string | null) {
 }
 export function seedUntouched(
   rows: SetRow[],
-  prev: { kg?: number | null; weight: number | null; reps: number | null } | undefined,
+  prev:
+    (Measurement & { kg?: number | null; weight: number | null; reps: number | null }) | undefined,
 ) {
   const first = rows[0];
   if (
-    !prev?.reps ||
-    prev.reps < 1 ||
+    !prev ||
+    (!special(prev) && (!prev.reps || prev.reps < 1)) ||
+    !first ||
+    !isStandard(first) ||
     rows.length !== 1 ||
     first.completed ||
     first.setType !== "normal" ||
@@ -57,7 +62,8 @@ export function seedUntouched(
     {
       ...first,
       ...(prev.kg != null ? { kg: prev.kg } : {}),
-      reps: String(prev.reps),
+      ...(!isStandard(prev) ? measureFields(prev) : {}),
+      reps: special(prev) ? "" : String(prev.reps),
       weight: String(prev.weight ?? ""),
     },
   ];

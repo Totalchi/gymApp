@@ -1,4 +1,5 @@
 "use server";
+import { measureFields, isStandard, type Measurement } from "@/lib/measurement";
 import { allPages } from "@/lib/pages";
 
 import { revalidatePath } from "next/cache";
@@ -35,7 +36,7 @@ export async function repeatWorkout(formData: FormData) {
   const { data: srcSets } = await supabase
     .from("workout_sets")
     .select(
-      "exercise_id, exercise_name, set_number, reps, weight,input_unit, one_rep_max, rir, set_type, unilateral, position",
+      "exercise_id, exercise_name, set_number, measurement,elapsed_s,distance_m,left_reps,right_reps, reps, weight,input_unit, one_rep_max, rir, set_type, unilateral, position",
     )
     .eq("session_id", sourceId)
     .eq("completed", true)
@@ -60,6 +61,7 @@ export async function repeatWorkout(formData: FormData) {
     exercise_id: s.exercise_id,
     exercise_name: s.exercise_name,
     set_number: s.set_number,
+    ...measureFields(s),
     reps: s.reps,
     weight: s.weight,
     one_rep_max: s.one_rep_max,
@@ -131,7 +133,10 @@ export async function startWorkout(formData: FormData) {
   const exerciseIds = [...new Set((planned ?? []).map((p) => p.exercise_id))];
   const prevByExSet: Record<
     string,
-    Record<number, { weight: number | null; reps: number | null; one_rep_max: number | null }>
+    Record<
+      number,
+      Measurement & { weight: number | null; reps: number | null; one_rep_max: number | null }
+    >
   > = {};
   if (exerciseIds.length) {
     // Server-side filteren op eigen, afgeronde sessies: RLS laat ook gedeelde
@@ -141,7 +146,7 @@ export async function startWorkout(formData: FormData) {
       supabase
         .from("workout_sets")
         .select(
-          "exercise_id, set_number, weight, reps, one_rep_max, set_type, session:workout_sessions!inner(user_id, performed_at, completed_at)",
+          "exercise_id, set_number, measurement,elapsed_s,distance_m,left_reps,right_reps, weight, reps, one_rep_max, set_type, session:workout_sessions!inner(user_id, performed_at, completed_at)",
         )
         .in("exercise_id", exerciseIds)
         .eq("session.user_id", user.id)
@@ -151,7 +156,7 @@ export async function startWorkout(formData: FormData) {
         .order("id")
         .range(from, to),
     );
-    type PrevRow = {
+    type PrevRow = Measurement & {
       exercise_id: string;
       set_number: number;
       weight: number | null;
@@ -176,6 +181,7 @@ export async function startWorkout(formData: FormData) {
       if (r.set_type === "warmup") continue;
       const n = (workingCounter[r.exercise_id] = (workingCounter[r.exercise_id] ?? 0) + 1);
       (prevByExSet[r.exercise_id] ??= {})[n] = {
+        ...measureFields(r),
         weight: r.weight,
         reps: r.reps,
         one_rep_max: r.one_rep_max,
@@ -187,7 +193,11 @@ export async function startWorkout(formData: FormData) {
   for (const pe of planned ?? []) {
     const exercise = pe.exercise as unknown as { name?: string } | null;
     const setCount = Math.max(1, pe.sets ?? 1);
-    const warmups = Math.max(0, (pe as { warmup_sets?: number }).warmup_sets ?? 0);
+    const first = prevByExSet[pe.exercise_id]?.[1];
+    const warmups =
+      first && !isStandard(first)
+        ? 0
+        : Math.max(0, (pe as { warmup_sets?: number }).warmup_sets ?? 0);
     const unilateral = (pe as { unilateral?: boolean }).unilateral ?? false;
     let setNo = 0;
 
@@ -206,6 +216,7 @@ export async function startWorkout(formData: FormData) {
         rir: null,
         set_type: "warmup",
         completed: false,
+        ...measureFields(),
         unilateral,
         position: pe.position ?? 0,
       });
@@ -214,24 +225,27 @@ export async function startWorkout(formData: FormData) {
     for (let i = 1; i <= setCount; i++) {
       // Vorige keer heeft voorrang; anders de geplande waarde uit het schema.
       const prevSet = prevByExSet[pe.exercise_id]?.[i];
-      const weight = prevSet?.weight ?? pe.weight ?? null;
+      const mode = prevSet ?? first;
+      const measured = !!mode && !isStandard(mode);
+      const weight = prevSet?.weight ?? (measured ? null : (pe.weight ?? null));
       // Reps NIET voorinvullen vanuit het schema-doel (dat is een bereik, bv 8-10);
       // alleen je werkelijke reps van vorige keer. Het doel toont als placeholder.
       const reps = prevSet?.reps ?? null;
-      const oneRm = prevSet?.one_rep_max ?? pe.one_rep_max ?? null;
+      const oneRm = measured ? null : (prevSet?.one_rep_max ?? pe.one_rep_max ?? null);
       const rir = null;
       rows.push({
         session_id: session.id,
         exercise_id: pe.exercise_id,
         exercise_name: exercise?.name ?? null,
         set_number: ++setNo,
-        reps,
-        weight,
+        ...measureFields(mode),
+        reps: prevSet?.reps ?? (measured ? (mode?.reps ?? null) : reps),
+        weight: weight ?? (measured ? (mode?.weight ?? null) : null),
         one_rep_max: oneRm,
         rir,
         set_type: "normal",
         completed: false,
-        unilateral,
+        unilateral: measured ? false : unilateral,
         position: pe.position ?? 0,
       });
     }
@@ -244,7 +258,7 @@ export async function startWorkout(formData: FormData) {
   redirect(`/workout/${session.id}`);
 }
 
-interface SetInput {
+interface SetInput extends Measurement {
   exercise_id: string;
   exercise_name: string | null;
   set_number: number;
@@ -275,6 +289,7 @@ async function persist(
     exercise_id: s.exercise_id,
     exercise_name: s.exercise_name,
     set_number: s.set_number,
+    ...measureFields(s),
     reps: s.reps,
     weight: s.weight,
     one_rep_max: s.one_rep_max,

@@ -1,3 +1,4 @@
+import { measureFields } from "./measurement";
 import { fromKg } from "./units";
 import { parseCookieHeader, stringFromBase64URL } from "@supabase/ssr";
 import type { Job, Kit, Opening } from "./offlineTraining";
@@ -64,6 +65,7 @@ export async function kitForDevice(): Promise<Kit | undefined> {
     for (const s of job.sets) {
       if (s.set_type !== "warmup")
         (last[s.exercise_id] ??= []).push({
+          ...measureFields(s),
           kg: s.weight,
           weight: fromKg(s.weight, kit.unit),
           reps: s.reps,

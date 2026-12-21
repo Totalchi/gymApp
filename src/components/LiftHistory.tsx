@@ -1,5 +1,5 @@
 "use client";
-import { displayKg } from "@/lib/units";
+import { describeSet, type Measurement } from "@/lib/measurement";
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { gymZone } from "@/lib/training";
@@ -10,12 +10,12 @@ type Logged = {
   id: string;
   performed_at: string;
   notes: string | null;
-  workout_sets: {
+  workout_sets: (Measurement & {
     weight: number | null;
     reps: number | null;
     set_number: number;
     position: number;
-  }[];
+  })[];
 };
 export function LiftHistory({
   exerciseId,
@@ -39,7 +39,9 @@ export function LiftHistory({
       if (!navigator.onLine) throw Error();
       const { data } = await createClient()
         .from("workout_sessions")
-        .select("id,performed_at,notes,workout_sets!inner(weight,reps,set_number,position)")
+        .select(
+          "id,performed_at,notes,workout_sets!inner(weight,reps,set_number,position,unilateral,measurement,elapsed_s,distance_m,left_reps,right_reps)",
+        )
         .eq("user_id", owner)
         .lt("performed_at", before)
         .not("completed_at", "is", null)
@@ -93,11 +95,7 @@ export function LiftHistory({
             {s.workout_sets
               .slice()
               .sort((a, b) => a.position - b.position || a.set_number - b.set_number)
-              .map(
-                (r) =>
-                  (r.weight != null ? displayKg(r.weight, unit) + " " + unit + " × " : "") +
-                  (r.reps ?? "–"),
-              )
+              .map((r) => describeSet(r, unit, en))
               .join("  /  ")}
           </p>
           {s.notes && <p className="mt-1 whitespace-pre-wrap break-words text-muted">{s.notes}</p>}

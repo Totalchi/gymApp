@@ -1,3 +1,4 @@
+import { isStandard, type Measurement } from "@/lib/measurement";
 import { weeklyCount, type TargetRow } from "@/lib/targets";
 import { gymDay } from "@/lib/training";
 
@@ -41,7 +42,7 @@ export default async function GoalsPage() {
     supabase
       .from("workout_sets")
       .select(
-        "session_id,exercise_id, exercise_name, weight, reps, rir, set_type,session:workout_sessions!inner(performed_at,user_id,completed_at)",
+        "session_id,exercise_id, exercise_name, weight, reps, rir, set_type,measurement,session:workout_sessions!inner(performed_at,user_id,completed_at)",
       )
       .eq("session.user_id", user?.id ?? "")
       .eq("completed", true)
@@ -52,15 +53,15 @@ export default async function GoalsPage() {
   const loads: Record<string, Record<number, number>> = Object.create(null);
   const best1rm: Record<string, number> = {};
   const nameById: Record<string, string> = {};
-  for (const s of (setsData ?? []) as {
+  for (const s of (setsData ?? []) as (Measurement & {
     exercise_id: string;
     exercise_name: string | null;
     weight: number | null;
     reps: number | null;
     rir: number | null;
     set_type: string;
-  }[]) {
-    if (!s.reps || s.set_type === "warmup") continue;
+  })[]) {
+    if (!isStandard(s) || !s.reps || s.set_type === "warmup") continue;
     if (s.exercise_name) nameById[s.exercise_id] = s.exercise_name;
     // Send only the best weight per rep count, never the full session history.
     const byRep = (loads[s.exercise_id] ??= {});

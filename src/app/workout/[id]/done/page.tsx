@@ -1,3 +1,5 @@
+import { describeSet, isStandard } from "@/lib/measurement";
+import { variantBests, metricName, metricValue } from "@/lib/variantRecords";
 import { allPages } from "@/lib/pages";
 import { Trophy, CircleCheck, Flame } from "lucide-react";
 import { gymDay, volumeOf, trainingStreak } from "@/lib/training";
@@ -39,7 +41,7 @@ export default async function WorkoutDonePage({
     supabase
       .from("workout_sets")
       .select(
-        "exercise_id, exercise_name, weight, reps, rir, set_type, unilateral, position, input_unit",
+        "exercise_id, exercise_name, weight, reps, rir, set_type, unilateral, position, measurement,left_reps,right_reps,elapsed_s,distance_m,input_unit",
       )
       .eq("session_id", id)
       .eq("completed", true)
@@ -48,13 +50,14 @@ export default async function WorkoutDonePage({
       .order("id")
       .range(from, to),
   );
-  const sets = thisSets.filter((s) => s.reps && s.set_type !== "warmup");
+  const sets = thisSets.filter((s) => s.set_type !== "warmup");
   const exerciseIds = Array.from(new Set(sets.map((s) => s.exercise_id)));
   const choices = new Map<
     string,
     { name: string; id: string; position: number; sets: number; reps: number }
   >();
   for (const s of sets) {
+    if (!isStandard(s) || !s.reps) continue;
     const key = JSON.stringify([s.exercise_id, s.position]);
     const old = choices.get(key);
     if (old) old.sets++;
@@ -72,7 +75,7 @@ export default async function WorkoutDonePage({
         supabase
           .from("workout_sets")
           .select(
-            "exercise_id,session_id,weight,reps,rir,set_type,unilateral,session:workout_sessions!inner(performed_at)",
+            "exercise_id,session_id,weight,reps,rir,set_type,unilateral,measurement,left_reps,right_reps,elapsed_s,distance_m,session:workout_sessions!inner(performed_at)",
           )
           .in("exercise_id", exerciseIds)
           .neq("session_id", id)
@@ -85,6 +88,7 @@ export default async function WorkoutDonePage({
       )
     : [];
   const { first, records: prs } = personalBests(thisSets, history);
+  const improved = variantBests(thisSets, history);
   const setCount = thisSets.length;
   const minutes = session.duration_seconds ? Math.round(session.duration_seconds / 60) : null;
   const en = lang === "en",
@@ -150,6 +154,22 @@ export default async function WorkoutDonePage({
         <p className="mt-3 text-sm text-muted">
           {lang === "en" ? "Working volume" : "Werkvolume"} · {amount(volumeOf(sets))}
         </p>
+        {!!improved.length && (
+          <section className="mt-5 card-flat p-4 text-left">
+            <h2 className="font-semibold text-primary">
+              {en ? "New personal bests" : "Nieuwe records"}
+            </h2>
+            {improved.map(({ key, name, id, metric, previous }) => (
+              <Link key={key} href={"/exercises/" + id} className="mt-3 block text-sm">
+                <strong>{name || id}</strong> · {metricName(metric, unit, en)}
+                <span className="block tabular-nums text-muted">
+                  {metricValue(previous, unit, en)} →{" "}
+                  <strong className="text-fg">{metricValue(metric, unit, en)}</strong>
+                </span>
+              </Link>
+            ))}
+          </section>
+        )}
         {!!first.length && (
           <p className="mt-2 text-sm text-muted">
             {en ? "First measurement" : "Eerste meting"} · {[...new Set(first)].join(", ")}
@@ -208,13 +228,7 @@ export default async function WorkoutDonePage({
                 </Link>
                 <p className="text-sm text-muted">
                   {rows
-                    .map(
-                      (s) =>
-                        (s.set_type === "warmup" ? "W " : "") +
-                        (s.weight ? amount(s.weight, s.input_unit === unit ? 3 : 1) + " × " : "") +
-                        s.reps +
-                        " reps",
-                    )
+                    .map((s) => (s.set_type === "warmup" ? "W " : "") + describeSet(s, unit, en))
                     .join(" · ")}
                 </p>
               </div>
@@ -224,6 +238,13 @@ export default async function WorkoutDonePage({
             <p className="whitespace-pre-line text-sm text-muted">{session.notes}</p>
           )}
         </section>
+        {sets.some((s) => !isStandard(s)) && (
+          <p className="mt-4 text-sm text-muted">
+            {en
+              ? "Use Repeat in History to reuse all measurements. Routine targets only use Weight and reps."
+              : "Kies Herhaal in je geschiedenis om alle meetwijzen opnieuw te gebruiken. Schemadoelen gebruiken alleen Gewicht en reps."}
+          </p>
+        )}
         <SessionPlan
           session={id}
           title={session.day_name ?? (en ? "My routine" : "Mijn schema")}

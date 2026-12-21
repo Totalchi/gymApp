@@ -1,3 +1,4 @@
+import { describeSet } from "@/lib/measurement";
 import { volumeOf } from "@/lib/training";
 import { Dumbbell, MessageCircle } from "lucide-react";
 import Link from "next/link";
@@ -181,9 +182,7 @@ export default async function WorkoutDetailPage({ params }: { params: Promise<{ 
                 {g.sets.map((s, i) => (
                   <div key={i} className="flex items-center gap-3 text-muted">
                     <span className="w-5 text-faint">{s.set_type === "warmup" ? "W" : i + 1}</span>
-                    <span className="tabular-nums">
-                      {s.weight ?? "—"} kg × {s.reps ?? "—"}
-                    </span>
+                    <span className="tabular-nums">{describeSet(s, "kg", lang === "en")}</span>
                     {s.rir != null && <span className="text-xs text-faint">RIR {s.rir}</span>}
                   </div>
                 ))}

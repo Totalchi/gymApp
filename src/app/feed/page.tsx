@@ -27,7 +27,7 @@ export default async function FeedPage() {
     supabase
       .from("workout_sessions")
       .select(
-        "id, user_id, day_name, performed_at, duration_seconds, pr_count, workout_sets(weight, reps, exercise_name, unilateral, completed, set_type)",
+        "id, user_id, day_name, performed_at, duration_seconds, pr_count, workout_sets(measurement,left_reps,right_reps,elapsed_s,distance_m,weight, reps, exercise_name, unilateral, completed, set_type)",
       )
       .eq("shared", true)
       .not("completed_at", "is", null)

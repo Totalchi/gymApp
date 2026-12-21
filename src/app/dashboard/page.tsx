@@ -200,7 +200,9 @@ export default async function DashboardPage() {
   if (!totals) {
     const { data } = await supabase
       .from("workout_sessions")
-      .select("workout_sets(weight,reps,completed,unilateral)")
+      .select(
+        "workout_sets(measurement,left_reps,right_reps,elapsed_s,distance_m,weight,reps,completed,unilateral)",
+      )
       .eq("user_id", user.id)
       .not("completed_at", "is", null);
     for (const session of data ?? []) {

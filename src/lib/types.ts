@@ -1,3 +1,4 @@
+import type { Measurement } from "./measurement";
 /** Soorten trainingsdagen die je aan een schema kunt toevoegen. */
 export const DAY_TYPES = [
   "push",
@@ -65,7 +66,7 @@ export interface WorkoutSession {
   completed_at: string | null;
 }
 
-export interface WorkoutSet {
+export interface WorkoutSet extends Measurement {
   id: string;
   session_id: string;
   exercise_id: string;

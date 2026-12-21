@@ -1,5 +1,6 @@
+import { isStandard, type Measurement } from "./measurement";
 import { estimateOneRepMax } from "./rir";
-type Performed = {
+type Performed = Measurement & {
   exercise_id: string;
   exercise_name?: string | null;
   weight: number | null;
@@ -31,7 +32,7 @@ function measure(sets: Performed[]) {
   const groups = new Map<string, Metric>();
   const volume = new Map<string, Map<string, number>>();
   for (const s of sets) {
-    if (s.set_type === "warmup" || !s.reps || s.reps < 1) continue;
+    if (!isStandard(s) || s.set_type === "warmup" || !s.reps || s.reps < 1) continue;
     const key = JSON.stringify([s.exercise_id, !!s.unilateral]),
       w = s.weight ?? 0;
     const m = groups.get(key) ?? {

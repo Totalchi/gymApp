@@ -1,10 +1,15 @@
+import { measureFields, isStandard, timed, type Measurement } from "./measurement";
 import type { Exercise, SetType } from "./types";
 import type { LoggerInitialGroup } from "../components/WorkoutLogger";
 import { validPerformedSet } from "./training";
 import { SET_TYPES } from "./types";
 import { parseRestToSeconds } from "./rest";
 
-export type Previous = { kg?: number | null; weight: number | null; reps: number | null };
+export type Previous = Measurement & {
+  kg?: number | null;
+  weight: number | null;
+  reps: number | null;
+};
 export type Plan = {
   id: string;
   routineId: string;
@@ -58,7 +63,7 @@ export type Job = Session & {
   finished: string;
   seconds: number;
   notes: string;
-  sets: {
+  sets: (Measurement & {
     exercise_id: string;
     exercise_name: string;
     input_unit?: "kg" | "lb" | null;
@@ -71,7 +76,7 @@ export type Job = Session & {
     position: number;
     unilateral: boolean;
     completed: boolean;
-  }[];
+  })[];
 };
 export function validJob(job: Job) {
   return (
@@ -92,6 +97,7 @@ export function validJob(job: Job) {
       (s) =>
         s &&
         s.completed === true &&
+        (!timed(s) || s.one_rep_max == null) &&
         (s.input_unit == null || s.input_unit === "lb" || s.input_unit === "kg") &&
         (s.one_rep_max == null || (Number.isFinite(s.one_rep_max) && s.one_rep_max >= 0)) &&
         typeof s.exercise_id === "string" &&
@@ -112,7 +118,7 @@ export function planGroups(kit: Kit, plan: Plan): LoggerInitialGroup[] {
     const ex = kit.exercises.find((e) => e.id === p.exercise_id);
     const previous = Object.hasOwn(kit.previous, p.exercise_id) ? kit.previous[p.exercise_id] : [];
     const first = previous[0]?.weight ?? p.weight;
-    const warmups = p.warmup_sets ?? 0;
+    const warmups = !previous.length || isStandard(previous[0]) ? (p.warmup_sets ?? 0) : 0;
     return {
       exerciseId: p.exercise_id,
       planned: p.sets,
@@ -120,7 +126,7 @@ export function planGroups(kit: Kit, plan: Plan): LoggerInitialGroup[] {
       image: null,
       restSeconds: parseRestToSeconds(p.rest),
       superset: p.superset_group || null,
-      previous,
+      previous: previous.filter(isStandard),
       unilateral: p.unilateral,
       targetRir: p.rir,
       instruction: p.notes ?? undefined,
@@ -129,15 +135,23 @@ export function planGroups(kit: Kit, plan: Plan): LoggerInitialGroup[] {
         : null,
       sets: Array.from({ length: Math.max(1, p.sets ?? 1) + warmups }, (_, i) => {
         const warm = i < warmups,
-          prev = previous[i - warmups];
+          prev =
+            previous[i - warmups] ??
+            (previous[0] && !isStandard(previous[0]) ? previous[0] : undefined);
+        const measured = !!prev && !isStandard(prev);
         return {
+          ...measureFields(warm ? undefined : (prev ?? previous[0])),
           setType: warm ? "warmup" : "normal",
           completed: false,
-          kg: warm ? undefined : (prev?.kg ?? p.kg),
-          maxKg: p.maxKg,
-          weight: warm ? (first ? Math.round(first) / 2 : null) : (prev?.weight ?? p.weight),
+          kg: warm ? undefined : (prev?.kg ?? (measured ? null : p.kg)),
+          maxKg: measured ? null : p.maxKg,
+          weight: warm
+            ? first
+              ? Math.round(first) / 2
+              : null
+            : (prev?.weight ?? (measured ? null : p.weight)),
           reps: warm ? null : (prev?.reps ?? null),
-          oneRm: warm ? null : p.one_rep_max,
+          oneRm: warm || measured ? null : p.one_rep_max,
           rir: null,
         };
       }),

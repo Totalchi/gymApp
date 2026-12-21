@@ -130,6 +130,18 @@ const assert = require("node:assert/strict");
     await page.locator(".rest-strip").waitFor();
     assert.match(await page.locator("#entry-0-0").innerText(), /80 kg × 11/);
 
+    const firstLift = page.locator("#lift-0");
+    await firstLift.getByLabel("Meetwijze").selectOption("time");
+    await firstLift.getByRole("button", { name: "45 s", exact: true }).click();
+    await firstLift.getByLabel("Set afvinken 2").click();
+    await firstLift.getByLabel("Meetwijze").selectOption("distance");
+    await firstLift.getByRole("button", { name: "500 m", exact: true }).click();
+    await firstLift.getByLabel("Tijd (s), optioneel").fill("120");
+    await firstLift.getByLabel("Set afvinken 3").click();
+    await page.waitForTimeout(300);
+    await cold();
+    await page.getByText("Hervatten").first().click();
+    await page.locator("#entry-0-2").getByText("500 m · 120 s").waitFor();
     await finish();
 
     await page.getByText("Bekijk sets of maak een back-up").click();
@@ -145,6 +157,8 @@ const assert = require("node:assert/strict");
     const buffer = await require("node:fs/promises").readFile(await (await download).path());
     const data = JSON.parse(buffer);
     assert.equal(data.job.sets[0].reps, 11);
+    assert.equal(data.job.sets[1].elapsed_s, 45);
+    assert.equal(data.job.sets[2].distance_m, 500);
     const upload = async (content) =>
       page
         .locator('input[type="file"]')
@@ -191,6 +205,11 @@ const assert = require("node:assert/strict");
     const jobs = await get();
     assert.equal(jobs.find((j) => j.p_day === "push").p_notes, "mid offline test");
     assert.equal(jobs.find((j) => !j.p_day).p_sets[0].weight, 90);
+    const tracked = jobs.find((j) => j.p_day === "push").p_sets;
+    assert.equal(tracked[1].elapsed_s, 45);
+    assert.equal(tracked[1].reps, null);
+    assert.equal(tracked[2].elapsed_s, 120);
+    assert.equal(tracked[2].distance_m, 500);
     assert.notEqual(jobs[0].p_session, jobs[1].p_session);
     // Restore the exported file once the original has reached the server.
     page.once("dialog", (dialog) => dialog.accept());

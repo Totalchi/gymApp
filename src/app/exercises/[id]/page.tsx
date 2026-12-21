@@ -1,3 +1,5 @@
+import { isStandard, type Measurement } from "@/lib/measurement";
+import { VariantHistory } from "@/components/VariantHistory";
 import { allPages } from "@/lib/pages";
 import { displayKg } from "@/lib/units";
 import { Dumbbell } from "lucide-react";
@@ -13,7 +15,7 @@ import { strengthLevel, liftKey } from "@/lib/strength";
 import { getT, getUnit } from "@/lib/serverLang";
 import type { Exercise } from "@/lib/types";
 
-interface SetRow {
+interface SetRow extends Measurement {
   weight: number | null;
   reps: number | null;
   rir: number | null;
@@ -40,7 +42,7 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
     supabase
       .from("workout_sets")
       .select(
-        "weight, reps, rir, set_type, unilateral, session:workout_sessions!inner(id, performed_at, completed_at,user_id)",
+        "weight, reps, rir, set_type, unilateral,measurement,left_reps,right_reps,elapsed_s,distance_m,session:workout_sessions!inner(id, performed_at, completed_at,user_id)",
       )
       .eq("exercise_id", id)
       .eq("session.user_id", user?.id ?? "")
@@ -49,9 +51,15 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
       .order("id")
       .range(from, to),
   );
-  const sets = ((setsData ?? []) as unknown as SetRow[]).filter(
-    (s) => s.weight && s.reps && s.set_type !== "warmup" && s.session && s.session.completed_at,
+  const data = (setsData ?? []) as unknown as SetRow[];
+  const measured = data.filter(
+    (s) => !isStandard(s) && s.set_type !== "warmup" && s.session?.completed_at,
   );
+  const sets = data
+    .filter(isStandard)
+    .filter(
+      (s) => s.weight && s.reps && s.set_type !== "warmup" && s.session && s.session.completed_at,
+    );
 
   // Records.
   let best1RM = 0,
@@ -153,17 +161,20 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
           </div>
         </div>
 
-        {/* Records */}
-        <h2 className="mb-2 font-semibold">{t("exd.records")}</h2>
-        <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {records.map((r) => (
-            <div key={r.label} className="card-flat p-4">
-              <p className="text-xs text-faint">{r.label}</p>
-              <p className="mt-1 text-lg font-bold tabular-nums">{r.value}</p>
+        <VariantHistory rows={measured} unit={unit} en={lang === "en"} />
+        {(!measured.length || !!sets.length) && (
+          <>
+            <h2 className="mb-2 font-semibold">{t("exd.records")}</h2>
+            <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {records.map((r) => (
+                <div key={r.label} className="card-flat p-4">
+                  <p className="text-xs text-faint">{r.label}</p>
+                  <p className="mt-1 text-lg font-bold tabular-nums">{r.value}</p>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
-
+          </>
+        )}
         {/* Krachtniveau */}
         {level && (
           <section className="mb-6 card-flat p-5">
@@ -217,8 +228,10 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
         )}
 
         {/* Historie */}
-        <h2 className="mb-2 font-semibold">{t("exd.history")}</h2>
-        {sessions.length === 0 ? (
+        {(!measured.length || !!sets.length) && (
+          <h2 className="mb-2 font-semibold">{t("exd.history")}</h2>
+        )}
+        {!sessions.length && measured.length ? null : sessions.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-line py-12 text-center text-faint">
             {t("exd.noSets")}
           </div>

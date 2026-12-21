@@ -1,3 +1,4 @@
+import { loadVolume, type Measurement } from "@/lib/measurement";
 import { displayKg } from "@/lib/units";
 import { gymDay } from "@/lib/training";
 import { allPages } from "@/lib/pages";
@@ -17,7 +18,7 @@ export async function GET() {
     supabase
       .from("workout_sets")
       .select(
-        "session_id, position,unilateral,exercise_id,exercise_name, set_number, set_type, reps, weight, one_rep_max, rir,input_unit, session:workout_sessions!inner(performed_at, day_name,duration_seconds)",
+        "session_id, position,unilateral,exercise_id,exercise_name, set_number, set_type, reps, weight, one_rep_max, rir,input_unit,measurement,left_reps,right_reps,elapsed_s,distance_m,session:workout_sessions!inner(performed_at, day_name,duration_seconds)",
       )
       .eq("session.user_id", user.id)
       .eq("completed", true)
@@ -26,7 +27,7 @@ export async function GET() {
       .range(from, to),
   );
 
-  type Row = {
+  type Row = Measurement & {
     session_id: string;
     position: number;
     unilateral: boolean;
@@ -75,6 +76,12 @@ export async function GET() {
     "opslageenheid",
     "invoereenheid",
     "ingevoerd_gewicht",
+    "meetwijze",
+    "tijd_seconden",
+    "afstand_m",
+    "links_reps",
+    "rechts_reps",
+    "volume_kg",
   ];
   const esc = (v: unknown) => {
     const raw = v == null ? "" : String(v);
@@ -104,6 +111,12 @@ export async function GET() {
         "kg",
         r.input_unit ?? "",
         r.input_unit && r.weight != null ? displayKg(r.weight, r.input_unit, 6) : "",
+        r.measurement ?? "standard",
+        r.elapsed_s ?? "",
+        r.distance_m ?? "",
+        r.left_reps ?? "",
+        r.right_reps ?? "",
+        Number(loadVolume(r).toFixed(6)),
       ]
         .map(esc)
         .join(","),

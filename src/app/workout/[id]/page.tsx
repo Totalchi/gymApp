@@ -1,3 +1,4 @@
+import { measureFields, isStandard } from "@/lib/measurement";
 import { UnitProvider } from "@/components/UnitProvider";
 import { getUnit } from "@/lib/serverLang";
 import { fromKg } from "@/lib/units";
@@ -63,6 +64,7 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
           "exercise_id, set_number, weight, reps, rir, set_type, session:workout_sessions!inner(id, user_id, performed_at, completed_at)",
         )
         .in("exercise_id", exerciseIds)
+        .eq("measurement", "standard")
         .neq("session_id", id)
         .eq("session.user_id", user.id)
         .eq("completed", true)
@@ -167,12 +169,16 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
         superset: links.get(s.exercise_id)?.shift() || null,
         previous: previousByExercise[s.exercise_id] ?? [],
         planned: counts.get(s.exercise_id),
-        unilateral: s.unilateral ?? unilateralByExercise[s.exercise_id] ?? false,
+        unilateral: isStandard(s)
+          ? (s.unilateral ?? unilateralByExercise[s.exercise_id] ?? false)
+          : false,
         repTarget,
         sets: [],
       });
     }
+    if (isStandard(s) && s.unilateral) groups[gi].unilateral = true;
     groups[gi].sets.push({
+      ...measureFields(s),
       reps: s.reps,
       kg: s.weight,
       maxKg: s.one_rep_max,

@@ -1,3 +1,4 @@
+import { measureFields } from "@/lib/measurement";
 import { fromKg } from "@/lib/units";
 import { createClient } from "@/lib/supabase/server";
 import { getLang, getUnit } from "@/lib/serverLang";
@@ -40,7 +41,9 @@ export async function GET() {
     supabase.from("exercise_favorites").select("exercise_id").eq("user_id", user.id),
     supabase
       .from("workout_sessions")
-      .select("performed_at,workout_sets(exercise_id,weight,reps,set_number,set_type,completed)")
+      .select(
+        "performed_at,workout_sets(exercise_id,weight,reps,set_number,set_type,completed,measurement,elapsed_s,distance_m,left_reps,right_reps)",
+      )
       .eq("user_id", user.id)
       .not("completed_at", "is", null)
       .order("performed_at", { ascending: false })
@@ -77,6 +80,7 @@ export async function GET() {
     for (const s of (session.workout_sets ?? []).sort((a, b) => a.set_number - b.set_number)) {
       if (!s.completed || s.set_type === "warmup" || previous[s.exercise_id]) continue;
       (byId[s.exercise_id] ??= []).push({
+        ...measureFields(s),
         kg: s.weight,
         weight: fromKg(s.weight, unit),
         reps: s.reps,

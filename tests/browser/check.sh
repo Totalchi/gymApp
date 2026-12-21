@@ -15,3 +15,4 @@ for i in {1..30}; do
 done
 node tests/browser/offline.cjs
 node tests/browser/training.cjs
+node tests/browser/measurements.cjs

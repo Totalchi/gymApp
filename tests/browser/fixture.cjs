@@ -253,6 +253,24 @@ http
         );
         break;
       case "workout_sets":
+        if (
+          q.get("exercise_id") === "eq.ex0" &&
+          q.get("select")?.includes("elapsed_s") &&
+          saved.some((s) => s.measurement === "time")
+        ) {
+          response = dates.slice(0, 2).flatMap((session, i) =>
+            saved
+              .filter((s) => s.exercise_id === "ex0")
+              .map((s) => ({
+                ...s,
+                session,
+                elapsed_s: s.elapsed_s
+                  ? s.elapsed_s + (s.measurement === "time" ? -10 : 10) * i
+                  : null,
+              })),
+          );
+          break;
+        }
         if (q.get("select")?.startsWith("session_id,position,unilateral")) {
           const from = Number(q.get("offset") ?? 0),
             limit = Math.min(500, Number(q.get("limit") ?? 500));
@@ -333,6 +351,14 @@ http
         response = null;
         break;
       }
+      case "reset-measurements":
+        profile.weight_unit = "kg";
+        saved = sets;
+        active.completed_at = null;
+        synced.delete("live");
+        failures = 0;
+        active.notes = null;
+        break;
       case "reset-test":
         synced.delete("live");
         saved = sets;

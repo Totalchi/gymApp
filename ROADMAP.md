@@ -1,6 +1,6 @@
 # GymApp · Voortgang van het verbeterplan
 
-**34 gebouwd · 3 gedeeltelijk · 24 open**
+**38 gebouwd · 3 gedeeltelijk · 20 open**
 
 De nummers volgen het rapport van 20 december 2026. Gebouwd betekent dat de functie in deze versie zit. De mobiele controles gebruiken Chromium en een gesimuleerde server. Tests met sporters en fysieke Apple-toestellen staan apart.
 
@@ -13,12 +13,14 @@ De nummers volgen het rapport van 20 december 2026. Gebouwd betekent dat de func
 5. Open een afgeronde training om een schema te maken. Test de verplaatsknoppen en kies de dagvolgorde in het schema.
 6. Stel bij [Doelen](https://gymtotalchi.vercel.app/goals) bijvoorbeeld een doel van 80 kg voor minstens 8 herhalingen in. Bekijk je metingen bij [Lichaam](https://gymtotalchi.vercel.app/body).
 7. Ga naar [Jouw week](https://gymtotalchi.vercel.app/planning) om een gemiste training op te schuiven of een periode te vergelijken. Via [Meer](https://gymtotalchi.vercel.app/menu) kun je Jouw week vastzetten.
+8. Tik in een open set op **Meten**. Kies bijvoorbeeld **Afstand**, tik op **500 m**, vul 120 seconden in en vink af. Met **Kopieer naar volgende open sets** kun je de waarden en meetwijze overnemen. Na de laatste gewone werkset kun je dezelfde prestatie in één tik herhalen.
+9. Ga naar [Voortgang](https://gymtotalchi.vercel.app/progress) en kies bij **Andere meetwijzen** de oefening. Open onder de grafiek de beste set per training.
 
 ## Eerstvolgende technische stappen
 
 1. Controleer grote trainingshistorieken in een aparte database en test de mobiele bediening met VoiceOver.
-2. Ondersteun tijd en afstand voor oefeningen zonder gewicht. Neem beide mee in de offline opslag en de grafieken.
-3. Maak hulpgewicht, extra gewicht en het gewicht per hand expliciet. Controleer daarna historische records per uitvoering.
+2. Geef nieuwe gebruikers een optionele snelle start op basis van beschikbare tijd, trainingsdagen en materiaal.
+3. Laat na afloop zien wat er afweek van het schema en welke aanpassingen je kunt bewaren.
 
 ## 1 · Betrouwbaarheid
 
@@ -47,10 +49,10 @@ De nummers volgen het rapport van 20 december 2026. Gebouwd betekent dat de func
 | 16 | Maak opwarmsets in één keer | Gebouwd | Schakel bij de opwarming de stang en schijven van je locatie in. De preview toont de opbouw per kant, slaat gelijke gewichten over en verandert het werkgewicht niet. |
 | 17 | Toon alternatieven bij een bezet toestel | Gebouwd | Tot drie suggesties bij een wissel op basis van spiergroep, bewegingsnaam, richting en beschikbaar materiaal. Dit zijn suggesties, geen gelijkwaardige gewichten. |
 | 18 | Bewaar materiaal per locatie | Gebouwd | Fitness en Thuis bewaren aparte materiaalkeuzes en schijven op het toestel. Zoeken en alternatieven volgen de keuze. |
-| 19 | Ondersteun seconden en afstanden | Open | Test 45 seconden planken en 500 meter roeien in 2 minuten, inclusief offline opslag en aparte grafieken voor tijd en afstand. |
-| 20 | Maak hulpgewicht en extra gewicht expliciet | Open | Toon “20 kg hulp” en “+20 kg” afzonderlijk. Rangschik records per variant en leg de volumeberekening uit. |
-| 21 | Laat links en rechts apart invoeren | Open | Laat gelijke kanten de standaard blijven. Bij afwijking tellen 10 links en 8 rechts met 12 kg samen als 216 kg. |
-| 22 | Geef aan of gewicht per hand geldt | Open | Onthoud “per hand” of “samen” per oefening en toon vóór opslaan wat meetelt voor het volume. |
+| 19 | Ondersteun seconden en afstanden | Gebouwd | Tijd in seconden, afstand in meters met optionele tijd. De test bewaart 45 seconden en 500 meter in 120 seconden offline, heropent en synchroniseert. Aparte grafieken tonen duur, afstand en snelste tijd per gelijke afstand. |
+| 20 | Maak hulpgewicht en extra gewicht expliciet | Gebouwd | Minder hulp bij evenveel reps en meer extra gewicht leveren aparte records op. Hulpgewicht telt voor nul in het volume. Alleen de toegevoegde belasting telt bij extra gewicht. |
+| 21 | Laat links en rechts apart invoeren | Gebouwd | Voer per kant de reps in of maak ze gelijk. Bij 10 links en 8 rechts met 12 kg toont de app vóór het afvinken 216 kg. Records vergelijken totale reps bij dezelfde belasting. |
+| 22 | Geef aan of gewicht per hand geldt | Gebouwd | Per hand telt dubbel, samen telt één keer. Je ziet de berekening en de app hergebruikt de vorige meetwijze per oefening en set. Offline gebruikt ze de gedownloade en nog te versturen trainingen. |
 | 23 | Bewaar het werkelijke aantal schijven | Gebouwd | Beperk het aantal paren per maat. De calculator kiest het hoogst haalbare gewicht tot aan het doel. |
 | 24 | Maak een schema van een geslaagde vrije training | Gebouwd | Maak vanuit een afgeronde training een schema. Kies oefeningen, sets en herhalingen. Gewichten, vinkjes en notities blijven bij de training. |
 | 25 | Vergroot vaak gebruikte tikvlakken | Gedeeltelijk | Verschillende knoppen zijn vergroot en op 320 en 390 pixels gecontroleerd. Test nog met grote letters, VoiceOver en het echte iPhone-toetsenbord. |

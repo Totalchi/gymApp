@@ -1,5 +1,14 @@
 "use client";
 import {
+  measureFields,
+  isStandard,
+  sideTotal,
+  timed,
+  special,
+  type Measurement,
+  type Mode,
+} from "@/lib/measurement";
+import {
   storedWeight,
   fromKg,
   displayKg,
@@ -84,7 +93,7 @@ export interface LoggerInitialGroup {
   planned?: number;
   unilateral?: boolean;
   repTarget?: string | null;
-  sets: {
+  sets: (Measurement & {
     reps: number | null;
     weight: number | null;
     kg?: number | null;
@@ -94,7 +103,7 @@ export interface LoggerInitialGroup {
     rir: number | null;
     setType: SetType;
     completed: boolean;
-  }[];
+  })[];
 }
 
 function num(s: string): number | null {
@@ -109,17 +118,18 @@ function flattenGroups(groups: Group[], unit: WeightUnit) {
       exercise_id: g.exerciseId,
       exercise_name: g.name,
       set_number: idx + 1,
-      reps: num(s.reps),
-      weight: storedWeight(num(s.weight), unit, s.kg),
+      ...measureFields(s),
+      reps: s.measurement === "sides" ? sideTotal(s) : timed(s) ? null : num(s.reps),
+      weight: timed(s) ? null : storedWeight(num(s.weight), unit, s.kg),
       input_unit:
         s.completed && s.kg != null && fromKg(s.kg, unit) === num(s.weight) && s.source
           ? s.source
           : unit,
-      one_rep_max: storedWeight(num(s.oneRm), unit, s.maxKg),
-      rir: num(s.rir),
+      one_rep_max: !isStandard(s) ? null : storedWeight(num(s.oneRm), unit, s.maxKg),
+      rir: timed(s) ? null : num(s.rir),
       set_type: s.setType,
       completed: s.completed,
-      unilateral: g.unilateral,
+      unilateral: isStandard(s) && g.unilateral,
       position: gi,
     })),
   );
@@ -212,7 +222,8 @@ export function WorkoutLogger({
       unilateral: g.unilateral ?? false,
       repTarget: g.repTarget ?? null,
       sets: g.sets.map((s) => ({
-        reps: s.reps != null ? String(s.reps) : "",
+        ...measureFields(s),
+        reps: !special(s) && s.reps != null ? String(s.reps) : "",
         kg: s.kg,
         maxKg: s.maxKg,
         source: s.source,
@@ -352,7 +363,7 @@ export function WorkoutLogger({
           g.exerciseId === exerciseId
             ? {
                 ...g,
-                previous,
+                previous: previous.filter(isStandard),
                 sets:
                   untouched && g.sets[0] === untouched
                     ? seedUntouched(g.sets, previous[0])
@@ -370,7 +381,9 @@ export function WorkoutLogger({
     if (!user) return;
     const { data } = await supabase
       .from("workout_sessions")
-      .select("workout_sets!inner(weight,reps,set_number)")
+      .select(
+        "workout_sets!inner(weight,reps,set_number,measurement,elapsed_s,distance_m,left_reps,right_reps)",
+      )
       .eq("user_id", user.id)
       .not("completed_at", "is", null)
       .lt("performed_at", performedAt)
@@ -389,7 +402,7 @@ export function WorkoutLogger({
         g.exerciseId === exerciseId
           ? {
               ...g,
-              previous,
+              previous: previous.filter(isStandard),
               sets:
                 untouched && g.sets[0] === untouched ? seedUntouched(g.sets, previous[0]) : g.sets,
             }
@@ -895,13 +908,32 @@ export function WorkoutLogger({
     }
   }
 
+  function switchMode(gi: number, si: number, mode: Mode) {
+    const original = groups[gi].sets[si];
+    if (!original || original.completed) return;
+    const updated = groups[gi].sets.map((r, j) => {
+      if (j !== si) return r;
+      const clearWeight =
+        timed({ measurement: mode }) || r.measurement === "assisted" || mode === "assisted";
+      const reps = Number(r.reps) || null;
+      return {
+        ...r,
+        ...measureFields({ measurement: mode }),
+        oneRm: "",
+        maxKg: null,
+        rir: "",
+        weight: clearWeight ? "" : r.weight,
+        kg: clearWeight ? null : r.kg,
+        reps: special({ measurement: mode }) ? "" : r.reps,
+        left_reps: mode === "sides" ? reps : null,
+        right_reps: mode === "sides" ? reps : null,
+      };
+    });
+    changeRows(gi, updated);
+  }
   function toggleComplete(gi: number, si: number) {
     const row = groups[gi].sets[si];
-    if (
-      !row.completed &&
-      !validPerformedSet({ reps: num(row.reps), weight: num(row.weight), rir: num(row.rir) })
-    )
-      return false;
+    if (!row.completed && !validPerformedSet(flattenGroups([groups[gi]], unit)[si])) return false;
     patchSet(gi, si, { completed: !row.completed });
     if (!row.completed) afterCompletion(groups, gi, si);
     else {
@@ -919,12 +951,19 @@ export function WorkoutLogger({
       (!last ||
         last.setType !== "normal" ||
         rows.some((s) => !s.completed) ||
-        !validPerformedSet({ reps: Number(last.reps) + delta, weight: num(last.weight) }))
+        (special(last)
+          ? delta !== 0
+          : !validPerformedSet({
+              ...last,
+              reps: Number(last.reps) + delta,
+              weight: num(last.weight),
+              rir: null,
+            })))
     )
       return;
     const nextRow = { ...extraSet(rows), completed: repeat };
     if (repeat && last) {
-      nextRow.reps = String(Number(last.reps) + delta);
+      if (!special(last)) nextRow.reps = String(Number(last.reps) + delta);
       nextRow.kg = last.kg;
       nextRow.source = last.source;
       nextRow.maxKg = last.maxKg;
@@ -1336,7 +1375,7 @@ export function WorkoutLogger({
                   >
                     {g.name}
                   </button>
-                  {g.unilateral && (
+                  {g.unilateral && g.sets.some(isStandard) && (
                     <span className="text-[11px] font-medium text-warning">{t("wk.perSide")}</span>
                   )}
                 </div>
@@ -1428,31 +1467,33 @@ export function WorkoutLogger({
                   {g.instruction}
                 </p>
               )}
-              <LiftTools
-                owner={owner}
-                exerciseId={g.exerciseId}
-                before={performedAt}
-                rows={g.sets}
-                previous={g.previous}
-                planned={g.planned}
-                target={g.repTarget}
-                editing={editing}
-                prefs={prefs[g.exerciseId] ?? {}}
-                step={prefs[g.exerciseId]?.step ?? defaultStep}
-                change={(p) => changePrefs(g.exerciseId, p)}
-                add={(sets) => {
-                  const merged = [...g.sets];
-                  for (const row of sets) {
-                    const at = merged.findIndex(
-                      (r) =>
-                        r.setType !== "warmup" ||
-                        (!r.completed && Number(r.weight) > Number(row.weight)),
-                    );
-                    merged.splice(at < 0 ? merged.length : at, 0, row);
-                  }
-                  changeRows(gi, merged);
-                }}
-              />
+              {g.sets.every(isStandard) && (
+                <LiftTools
+                  owner={owner}
+                  exerciseId={g.exerciseId}
+                  before={performedAt}
+                  rows={g.sets}
+                  previous={g.previous}
+                  planned={g.planned}
+                  target={g.repTarget}
+                  editing={editing}
+                  prefs={prefs[g.exerciseId] ?? {}}
+                  step={prefs[g.exerciseId]?.step ?? defaultStep}
+                  change={(p) => changePrefs(g.exerciseId, p)}
+                  add={(sets) => {
+                    const merged = [...g.sets];
+                    for (const row of sets) {
+                      const at = merged.findIndex(
+                        (r) =>
+                          r.setType !== "warmup" ||
+                          (!r.completed && Number(r.weight) > Number(row.weight)),
+                      );
+                      merged.splice(at < 0 ? merged.length : at, 0, row);
+                    }
+                    changeRows(gi, merged);
+                  }}
+                />
+              )}
               <SetEditor
                 gi={gi}
                 rows={g.sets}
@@ -1462,9 +1503,20 @@ export function WorkoutLogger({
                 editing={editing}
                 step={prefs[g.exerciseId]?.step ?? defaultStep}
                 onStep={(value) => changePrefs(g.exerciseId, { step: value })}
+                onApply={(si) =>
+                  changeRows(
+                    gi,
+                    g.sets.map((row, index) =>
+                      index <= si || row.completed || row.setType !== "normal"
+                        ? row
+                        : { ...g.sets[si], rir: "", completed: false },
+                    ),
+                  )
+                }
                 onCopy={(si, field) => changeRows(gi, copyForward(g.sets, si, field))}
                 onChange={(si, patch) => patchSet(gi, si, patch)}
                 onSelectWeight={(si) => setPlateTarget({ gi, si })}
+                onMode={(si, mode) => switchMode(gi, si, mode)}
                 onCheck={(si) => toggleComplete(gi, si)}
                 onAdd={() => addSet(gi)}
                 onRepeat={(delta) => addSet(gi, true, delta)}

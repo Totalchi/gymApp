@@ -178,6 +178,14 @@ Pas na 0029 de migraties in [supabase/migrations](supabase/migrations) op volgor
 
 Pas na 0032 ook [0033_routine_calendar.sql](supabase/migrations/0033_routine_calendar.sql) toe. Alleen de eigenaar van een schema kan de datumwijzigingen zien en aanpassen. Elke opslag controleert de huidige versie en berekent de getoonde wijzigingen opnieuw. Een verouderd voorbeeld vereist herladen.
 
+### Meetwijze per set
+
+Voer [0034_set_measurements.sql](supabase/migrations/0034_set_measurements.sql) na 0033 uit vóór je deze appversie uitrolt. De migratie voegt de meetwijze, seconden, meters en linker- en rechterherhalingen toe aan workout_sets en past de opslag en drie volumeoverzichten aan. Bestaande sets en oude offline inzendingen krijgen de standaardmeetwijze. Bewerk trainingen met andere meetwijzen alleen met de bijgewerkte app.
+
+De invoer toont het volume in de gekozen eenheid. Per hand telt het gewicht van twee dumbbells. Bij afzonderlijke kanten telt het gewicht per kant maal de som van beide aantallen. Hulpgewicht, tijd en afstand dragen geen gewicht bij. Bij extra gewicht telt enkel de extra belasting. De CSV bevat de oorspronkelijke invoereenheid en zes extra kolommen voor de meetwijze, tijd, afstand, beide kanten en het volume in kg.
+
+De standaardweergave voor kracht, geschatte 1RM en schemadoelen gebruikt ‘Gewicht en reps’. De oefeningspagina vergelijkt de andere meetwijzen afzonderlijk. De eerste meting is een uitgangspunt. Kies **Herhaal** in de geschiedenis om een volledige training met de verschillende meetwijzen opnieuw te starten. Offline zijn de laatste 30 gedownloade trainingen en de lokale wachtrij de bron voor eerdere sets.
+
 - Open **Vandaag → Plannen en vergelijken**. De week begint op maandag volgens de tijd in Brussel. Een vaste training telt als uitgevoerd bij dezelfde trainingsdag op dezelfde datum. Vrije trainingen en rotaties tellen mee voor het totaal.
 - De planner stelt een vrije datum voor. Je kiest één sessie of ook de latere open trainingen van dat schema in dezelfde week. Het gaat om gemiste momenten van de afgelopen zeven dagen en komende trainingen tot dertien dagen vooruit. Schuif tot veertien dagen na de oorspronkelijke datum. Er wordt niets automatisch verplaatst. De laatste wijziging per schema is terug te draaien zolang geen betrokken training is gestart of voltooid en er geen datumconflict is.
 - Wijzigingen vragen verbinding. Synchroniseer eerst je trainingen. De offline lijst bevat de onderliggende trainingsdagen. Bij het wijzigen van vaste weekdagen kunnen eerdere uitzonderingen buiten de huidige planning vallen.

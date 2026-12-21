@@ -16,7 +16,10 @@ export function copyForward(rows: SetRow[], index: number, field: ApplyField) {
   const src = rows[index];
   if (!src || src.setType !== "normal") return rows;
   return rows.map((s, i) =>
-    i <= index || s.completed || s.setType !== "normal"
+    i <= index ||
+    s.completed ||
+    s.setType !== "normal" ||
+    (s.measurement ?? "standard") !== (src.measurement ?? "standard")
       ? s
       : {
           ...s,

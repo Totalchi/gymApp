@@ -1,3 +1,4 @@
+import { volumeOf } from "@/lib/training";
 import { ClipboardList, MessageCircle } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
@@ -43,7 +44,9 @@ export default async function CoachClientPage({
   // Recente workouts van de cliënt (zichtbaar dankzij coach-leesrecht).
   const { data: sessions } = await supabase
     .from("workout_sessions")
-    .select("id, day_name, performed_at, workout_sets(weight, reps, unilateral, completed)")
+    .select(
+      "id, day_name, performed_at, workout_sets(measurement,left_reps,right_reps,elapsed_s,distance_m,weight, reps, unilateral, completed)",
+    )
     .eq("user_id", clientId)
     .not("completed_at", "is", null)
     .order("performed_at", { ascending: false })
@@ -198,10 +201,7 @@ export default async function CoachClientPage({
                 reps: number | null;
                 unilateral: boolean | null;
               }[];
-              const vol = sets.reduce(
-                (n, x) => n + (x.weight ?? 0) * (x.reps ?? 0) * (x.unilateral ? 2 : 1),
-                0,
-              );
+              const vol = volumeOf(sets);
               return (
                 <Link
                   key={s.id}

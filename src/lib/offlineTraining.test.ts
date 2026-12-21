@@ -110,4 +110,22 @@ describe("offline workout", () => {
       expect(validJob({ ...job, sets: [{ ...job.sets[0], ...bad }] })).toBe(false);
     }
   });
+  it("carries the previous measurement into every planned set without inventing warm-ups", () => {
+    for (const item of [
+      { measurement: "per_hand" as const, reps: 8, weight: 12 },
+      { measurement: "combined" as const, reps: 8, weight: 24 },
+      {
+        measurement: "distance" as const,
+        reps: null,
+        weight: null,
+        distance_m: 500,
+        elapsed_s: 120,
+      },
+    ]) {
+      const [g] = planGroups({ ...kit, previous: { bench: [item] } }, plan);
+      expect(g.sets).toHaveLength(2);
+      for (const s of g.sets) expect(s).toMatchObject({ ...item, completed: false });
+      expect(validJob({ ...job, sets: [{ ...job.sets[0], ...item }] })).toBe(true);
+    }
+  });
 });

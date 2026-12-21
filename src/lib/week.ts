@@ -1,5 +1,13 @@
+import {
+  timed,
+  repCount,
+  loadVolume,
+  effectiveLoad,
+  isStandard,
+  type Measurement,
+} from "./measurement";
 import { gymDay, shiftDay } from "./training";
-export type WeekSet = {
+export type WeekSet = Measurement & {
   session: { id: string; day_name: string; performed_at: string };
   reps: number | null;
   weight: number | null;
@@ -22,13 +30,19 @@ export function period(rows: WeekSet[], end: string, length: number) {
     volume = 0,
     loaded = 0;
   for (const r of rows) {
-    if (!r.session || !r.completed || !r.reps || r.reps < 1 || r.set_type === "warmup") continue;
+    if (
+      !r.session ||
+      !r.completed ||
+      (!timed(r) && (!r.reps || r.reps < 1)) ||
+      r.set_type === "warmup"
+    )
+      continue;
     const date = gymDay(r.session.performed_at);
     if (date < start || date > end) continue;
     days.add(date);
-    const count = r.reps * (r.unilateral ? 2 : 1),
-      weight = r.weight ?? 0,
-      v = weight * count;
+    const count = repCount(r),
+      weight = effectiveLoad(r),
+      v = loadVolume(r);
     const s = sessions.get(r.session.id) ?? {
       name: r.session.day_name,
       date,
@@ -45,6 +59,7 @@ export function period(rows: WeekSet[], end: string, length: number) {
     volume += v;
     if (weight <= 0) continue;
     loaded += count;
+    if (!isStandard(r) || !r.reps) continue;
     const key = JSON.stringify([r.exercise_id, r.unilateral, weight]);
     if ((best.get(key)?.reps ?? 0) < r.reps)
       best.set(key, {

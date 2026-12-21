@@ -1,3 +1,4 @@
+import { describeSet, isStandard, type Measurement } from "@/lib/measurement";
 import { displayKg } from "@/lib/units";
 import { expandSearchTerms } from "@/lib/exerciseSearch";
 import { allPages } from "@/lib/pages";
@@ -36,7 +37,7 @@ export default async function HistoryPage({
     supabase
       .from("workout_sessions")
       .select(
-        "id, day_name, performed_at, notes, duration_seconds, shared, completed_at, workout_sets(set_type,reps, weight, unilateral, completed,exercise_name)",
+        "id, day_name, performed_at, notes, duration_seconds, shared, completed_at, workout_sets(measurement,left_reps,right_reps,elapsed_s,distance_m,set_type,reps, weight, unilateral, completed,exercise_name)",
       )
       .eq("user_id", user?.id ?? "")
       .order("performed_at", { ascending: false })
@@ -127,13 +128,13 @@ export default async function HistoryPage({
         ) : (
           <div className="space-y-3">
             {sessions.map((s) => {
-              const sets = (s.workout_sets ?? []).filter((st) => st.completed) as {
+              const sets = (s.workout_sets ?? []).filter((st) => st.completed) as (Measurement & {
                 set_type: string;
                 exercise_name: string | null;
                 reps: number | null;
                 weight: number | null;
                 unilateral: boolean | null;
-              }[];
+              })[];
               const volume = displayKg(volumeOf(sets), unit);
               const date = new Date(s.performed_at).toLocaleDateString(loc, {
                 weekday: "short",
@@ -175,6 +176,14 @@ export default async function HistoryPage({
                         " · ",
                       )}
                     </p>
+                    {sets.some((r) => !isStandard(r)) && (
+                      <p className="mt-1 line-clamp-2 text-sm text-primary">
+                        {sets
+                          .filter((r) => !isStandard(r))
+                          .map((r) => describeSet(r, unit, en))
+                          .join(" · ")}
+                      </p>
+                    )}
                     {s.notes && <p className="mt-2 line-clamp-2 text-xs text-faint">{s.notes}</p>}
                   </Link>
                   <div className="history-tools flex shrink-0 flex-col items-end">

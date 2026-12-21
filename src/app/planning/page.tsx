@@ -25,7 +25,7 @@ export default async function Planning({
     db
       .from("workout_sets")
       .select(
-        "exercise_id,exercise_name,reps,weight,completed,set_type,unilateral,session:workout_sessions!inner(id,day_name,performed_at,user_id,completed_at)",
+        "exercise_id,exercise_name,reps,weight,completed,set_type,unilateral,measurement,left_reps,right_reps,elapsed_s,distance_m,session:workout_sessions!inner(id,day_name,performed_at,user_id,completed_at)",
       )
       .eq("session.user_id", user.id)
       .not("session.completed_at", "is", null)
@@ -98,7 +98,7 @@ export default async function Planning({
             <p>{en ? "No working sets logged yet." : "Nog geen werksets gelogd."}</p>
           )}
           <p className="text-muted">
-            {weekly.current.loaded === 0 && weekly.current.sets > 0
+            {weekly.current.loaded === 0 && weekly.current.reps > 0
               ? en
                 ? "No positive load logged. Check if these were all bodyweight exercises."
                 : "Geen gewicht gelogd. Controleer of dit allemaal oefeningen met lichaamsgewicht waren."

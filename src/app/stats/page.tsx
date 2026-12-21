@@ -53,7 +53,9 @@ export default async function StatsPage({
   } else {
     const { data: fb } = await supabase
       .from("workout_sessions")
-      .select("performed_at, workout_sets(weight, reps,completed,unilateral)")
+      .select(
+        "performed_at, workout_sets(measurement,left_reps,right_reps,elapsed_s,distance_m,weight, reps,completed,unilateral)",
+      )
       .eq("user_id", user?.id ?? "")
       .not("completed_at", "is", null);
     for (const s of fb ?? []) {
@@ -114,7 +116,7 @@ export default async function StatsPage({
     const { data: setRows } = await supabase
       .from("workout_sets")
       .select(
-        "weight, reps, unilateral, exercise:exercises(primary_muscles), session:workout_sessions!inner(performed_at)",
+        "measurement,left_reps,right_reps,elapsed_s,distance_m,weight, reps, unilateral, exercise:exercises(primary_muscles), session:workout_sessions!inner(performed_at)",
       )
       .eq("session.user_id", user?.id ?? "")
       .eq("completed", true)

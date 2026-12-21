@@ -1,3 +1,4 @@
+import { isStandard, labelFor } from "@/lib/measurement";
 import { UnitProvider } from "@/components/UnitProvider";
 import { weightRow } from "@/lib/units";
 import { redirect } from "next/navigation";
@@ -43,7 +44,7 @@ export default async function ProgressPage({
     let query = supabase
       .from("workout_sets")
       .select(
-        "exercise_id,exercise_name,reps,weight,rir,completed,set_type,unilateral,exercise:exercises(name,primary_muscles),session:workout_sessions!inner(id,performed_at,user_id,completed_at)",
+        "exercise_id,exercise_name,reps,weight,rir,completed,set_type,unilateral,measurement,left_reps,right_reps,elapsed_s,distance_m,exercise:exercises(name,primary_muscles),session:workout_sessions!inner(id,performed_at,user_id,completed_at)",
       )
       .eq("session.user_id", user.id)
       .eq("completed", true)
@@ -61,7 +62,17 @@ export default async function ProgressPage({
     if (data.length < size) break;
   }
   const unit = await getUnit();
-  const sets = filterWork(all, user.id, since, today).map((s) => weightRow(s, unit));
+  const valid = filterWork(all, user.id, since, today);
+  const variants = new Map<string, Set<string>>();
+  const names = new Map<string, string>();
+  for (const s of valid)
+    if (!isStandard(s) && s.measurement) {
+      const labels = variants.get(s.exercise_id) ?? new Set<string>();
+      labels.add(labelFor(s.measurement, lang === "en"));
+      variants.set(s.exercise_id, labels);
+      names.set(s.exercise_id, s.exercise_name || s.exercise?.name || s.exercise_id);
+    }
+  const sets = valid.filter(isStandard).map((s) => weightRow(s, unit));
   const { regions, lifts } = summarize(sets);
   // Groepeer per oefening, en daarbinnen per dag het beste geschatte 1RM.
   const byExercise = new Map<string, { name: string; perDay: Map<string, number> }>();
@@ -114,6 +125,28 @@ export default async function ProgressPage({
             {t("nav.stats")} →
           </Link>
         </div>
+        {variants.size > 0 && (
+          <section className="card-flat mb-4 p-4">
+            <h2 className="mb-2 font-semibold">
+              {lang === "en" ? "Other measurements" : "Andere meetwijzen"}
+            </h2>
+            {[...variants].map(([id, labels]) => {
+              return (
+                <Link
+                  key={id}
+                  href={"/exercises/" + id}
+                  className="flex min-h-12 items-center justify-between gap-3 border-t border-line py-2 text-sm"
+                >
+                  <span>
+                    {names.get(id)}
+                    <span className="block text-xs text-muted">{[...labels].join(" · ")}</span>
+                  </span>
+                  <span className="text-primary">→</span>
+                </Link>
+              );
+            })}
+          </section>
+        )}
         <UnitProvider unit={unit} key={unit}>
           <ProgressPanel
             range={range}
