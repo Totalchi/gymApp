@@ -3,6 +3,9 @@ const user = { id: "test-user", email: "test@example.invalid", role: "authentica
 let profile = { weight_unit: "kg", legacy_kg_confirmed: false };
 let moves = 0;
 let planned = null;
+let program = null,
+  starter = null,
+  changes = null;
 const goals = [];
 let calendar = null;
 const yesterdayWeekday =
@@ -158,6 +161,40 @@ http
         }
         response = rows(goals);
         break;
+      case "routine_programs":
+        if (req.method === "POST" || req.method === "PATCH") {
+          const payload = JSON.parse(body);
+          if (req.method === "POST" ? !!program : q.get("revision") !== "eq." + program?.revision) {
+            res.statusCode = 409;
+            response = { message: "Stale program" };
+            break;
+          }
+          program = payload;
+        }
+        response = rows(program ? [program] : []);
+        break;
+      case "create_starter_plan":
+        starter = JSON.parse(body);
+        response = starter.p_id;
+        break;
+      case "program-state":
+        response = { program, starter, changes };
+        break;
+      case "begin_program_session": {
+        const payload = JSON.parse(body);
+        active.routine_id = "r1";
+        active.day_id = payload.p_day;
+        active.workout_targets = { plan: payload.p_targets };
+        active.completed_at = null;
+        saved = payload.p_sets;
+        synced.delete("live");
+        response = "live";
+        break;
+      }
+      case "apply_training_changes":
+        changes = JSON.parse(body).p_changes;
+        response = null;
+        break;
       case "routine_calendar":
         if (req.method === "POST" || req.method === "PATCH") {
           if (
@@ -181,6 +218,7 @@ http
           {
             id: "r1",
             rotate_days: rotating,
+            routine_programs: program,
             name: "Push / Pull / Legs",
             description: "Kracht en spieropbouw",
             user_id: user.id,
@@ -307,6 +345,10 @@ http
         response = [{ workouts: 67, volume: 241635, sets: 854 }];
         break;
       case "routine_exercises":
+        if (program) {
+          response = days.find((d) => "eq." + d.id === q.get("day_id"))?.routine_exercises ?? [];
+          break;
+        }
         response = ex.map((e) => ({
           exercise_id: e.id,
           sets: 3,
@@ -315,6 +357,7 @@ http
           reps_max: 12,
         }));
         break;
+      case "finish_planned_once":
       case "finish_training_once": {
         const data = JSON.parse(body);
         if (synced.has(data.p_session)) {

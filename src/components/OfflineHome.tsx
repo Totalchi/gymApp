@@ -31,7 +31,7 @@ import {
   saveSeparate,
   type Queued,
 } from "@/lib/device";
-import { planGroups, type Kit, type Opening, type Plan } from "@/lib/offlineTraining";
+import { planSnapshot, planGroups, type Kit, type Opening, type Plan } from "@/lib/offlineTraining";
 import { volumeOf } from "@/lib/training";
 
 export function OfflineHome() {
@@ -47,6 +47,8 @@ export function OfflineHome() {
   const [refreshing, setRefreshing] = useState(false);
   const begin = useCallback((kit: Kit, plan?: Plan, replace = false) => {
     try {
+      const performedAt = new Date().toISOString();
+      const targets = plan ? planSnapshot(kit, plan, performedAt) : undefined;
       const data: Opening = {
         unit: kit.unit,
         owner: kit.owner,
@@ -55,8 +57,9 @@ export function OfflineHome() {
         dayName: plan?.name ?? (kit.lang === "en" ? "Free workout" : "Vrije training"),
         dayId: plan?.id,
         routineId: plan?.routineId,
-        performedAt: new Date().toISOString(),
-        initialGroups: plan ? planGroups(kit, plan) : [],
+        performedAt,
+        targets,
+        initialGroups: plan ? planGroups(kit, plan, targets) : [],
         initialNotes: "",
       };
       remember(data);

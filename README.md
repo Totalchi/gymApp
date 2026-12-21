@@ -193,6 +193,15 @@ De standaardweergave voor kracht, geschatte 1RM en schemadoelen gebruikt ‘Gewi
 - Bij **Gebruik mijn stang en schijven** wordt elk opwarmgewicht naar beneden afgerond op de beschikbare paren. Een percentage onder het stanggewicht valt weg. De limieten blijven lokaal per account, locatie en eenheid. Na de laatste gewone set kun je hetzelfde gewicht met één herhaling meer of minder direct loggen.
 - Via **Meer → Menu aanpassen** kun je snelkoppelingen op dit toestel per account vastzetten en verbergen. **Herstel standaard** zet het menu terug.
 
+### Persoonlijke planning
+
+Pas [0035_training_programs.sql](supabase/migrations/0035_training_programs.sql) toe na 0034 en vóór de nieuwe appversie. De migratie voegt twee tabellen met eigenaarscontrole toe voor weekdoelen en de doelen bij aanvang van een training. Een nieuw schema, de eerste sets van een geplande training en het opslaan van een offline training met doelen hebben elk een eigen transactie. Bestaande trainingen blijven ongewijzigd.
+
+- Via [Snelle start](https://gymtotalchi.vercel.app/start) kun je een nieuw schema samenstellen. De tijdsduur is een schatting. De gebruiker kiest zelf het gewicht.
+- Weekdoelen zijn gekoppeld aan de oefeningsrij en de oefening binnen die rij. Een programma loopt vanaf de gekozen maandag volgens de kalender van Brussel. Buiten die periode geldt het basisschema. Een specifiek weekgewicht heeft voorrang bij gewone sets. Voor andere meetwijzen behoudt de app hun eigen waarden.
+- De offline download bevat het volledige programma. Het startmoment bepaalt de week, ook als synchronisatie later gebeurt. Bij het afronden van een training uit een schema kun je doelwaarden voor volgende trainingen afzonderlijk selecteren. Dit geldt alleen voor nieuwe trainingen waarvoor doelen zijn bewaard. Een vrije of herhaalde training wijzigt het basisschema niet.
+- Controleer de databasefuncties in een lege lokale testdatabase met `npm install --no-save --package-lock=false @electric-sql/pglite@0.6.3` en `node tests/database/programs.mjs`. Het script maakt zelf een tijdelijke database met testgegevens.
+
 ### Offline trainen
 
 Pas na 0028 ook [0029_offline_training.sql](supabase/migrations/0029_offline_training.sql) toe vóór het publiceren van deze versie. De nieuwe functie gebruikt de bestaande opslagfunctie en bewaart de ontvangstbevestiging in dezelfde transactie. Een herhaalde verzending met dezelfde bevestiging maakt geen nieuwe sessie aan. Bij een afwijkende bevestiging blijft de lokale kopie beschikbaar.

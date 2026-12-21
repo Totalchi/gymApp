@@ -1,3 +1,4 @@
+import type { Snapshot } from "@/lib/program";
 import { measureFields, isStandard } from "@/lib/measurement";
 import { UnitProvider } from "@/components/UnitProvider";
 import { getUnit } from "@/lib/serverLang";
@@ -21,7 +22,9 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
 
   const { data: session } = await supabase
     .from("workout_sessions")
-    .select("id, day_name, notes, performed_at, day_id, completed_at, duration_seconds")
+    .select(
+      "id, day_name, notes, performed_at, day_id, completed_at, duration_seconds,workout_targets(plan)",
+    )
     .eq("user_id", user?.id ?? "")
     .eq("id", id)
     .single();
@@ -112,13 +115,15 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
   const restByExercise: Record<string, number> = {};
   const targetByExercise: Record<string, { repLow: number | null; repHigh: number | null }> = {};
   const unilateralByExercise: Record<string, boolean> = {};
+  const saved = (session.workout_targets as unknown as { plan?: Snapshot })?.plan;
   if (session.day_id) {
     const { data: planned } = await supabase
       .from("routine_exercises")
-      .select("exercise_id, sets, rest, rir, reps, reps_max, unilateral, notes, superset_group")
+      .select("id,exercise_id, sets, rest, rir, reps, reps_max, unilateral, notes, superset_group")
       .order("position")
       .eq("day_id", session.day_id);
     for (const p of (planned ?? []) as {
+      id: string;
       exercise_id: string;
       rir: number | null;
       sets: number;
@@ -130,14 +135,16 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
       unilateral: boolean | null;
     }[]) {
       if (p.rir != null) goals.set(p.exercise_id, p.rir);
-      counts.set(p.exercise_id, p.sets);
+      const goal =
+        saved?.entries.find((v) => v.id === p.id && v.exercise_id === p.exercise_id) ?? p;
+      counts.set(p.exercise_id, goal.sets);
       const entries = links.get(p.exercise_id) ?? [];
       entries.push(p.superset_group ?? 0);
       links.set(p.exercise_id, entries);
       if (p.notes) notesByExercise[p.exercise_id] = p.notes;
       const secs = parseRestToSeconds(p.rest);
       if (secs) restByExercise[p.exercise_id] = secs;
-      targetByExercise[p.exercise_id] = { repLow: p.reps, repHigh: p.reps_max };
+      targetByExercise[p.exercise_id] = { repLow: goal.reps, repHigh: goal.reps_max };
       if (p.unilateral) unilateralByExercise[p.exercise_id] = true;
     }
   }

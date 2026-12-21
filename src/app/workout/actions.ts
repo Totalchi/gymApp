@@ -1,4 +1,6 @@
 "use server";
+import { gymDay } from "@/lib/training";
+import { resolveWeek, snapshot } from "@/lib/program";
 import { measureFields, isStandard, type Measurement } from "@/lib/measurement";
 import { allPages } from "@/lib/pages";
 
@@ -103,26 +105,19 @@ export async function startWorkout(formData: FormData) {
   const { supabase, user } = await requireUser();
   const routineId = String(formData.get("routine_id"));
   const dayId = String(formData.get("day_id"));
-  const dayName = String(formData.get("day_name") ?? "Workout");
-
-  const { data: session, error } = await supabase
-    .from("workout_sessions")
-    .insert({
-      user_id: user.id,
-      routine_id: routineId,
-      day_id: dayId,
-      day_name: dayName,
-    })
-    .select("id")
-    .single();
-
-  if (error || !session) throw new Error(error?.message ?? "Sessie mislukt");
-
+  const started = new Date().toISOString();
+  const day = gymDay(started);
+  const { data: program } = await supabase
+    .from("routine_programs")
+    .select("revision,start_day,weeks")
+    .eq("routine_id", routineId)
+    .maybeSingle()
+    .throwOnError();
   // Geplande oefeningen ophalen en omzetten naar gelogde sets.
   const { data: planned } = await supabase
     .from("routine_exercises")
     .select(
-      "exercise_id, sets, reps, weight, one_rep_max, rir, position, unilateral, warmup_sets, exercise:exercises(name)",
+      "id,exercise_id, sets, reps,reps_max,use_target_weight, weight, one_rep_max, rir, position, unilateral, warmup_sets, exercise:exercises(name)",
     )
     .eq("day_id", dayId)
     .order("position")
@@ -190,7 +185,8 @@ export async function startWorkout(formData: FormData) {
   }
 
   const rows: Array<Record<string, unknown>> = [];
-  for (const pe of planned ?? []) {
+  for (const item of planned ?? []) {
+    const pe = resolveWeek(item, program, day);
     const exercise = pe.exercise as unknown as { name?: string } | null;
     const setCount = Math.max(1, pe.sets ?? 1);
     const first = prevByExSet[pe.exercise_id]?.[1];
@@ -202,11 +198,12 @@ export async function startWorkout(formData: FormData) {
     let setNo = 0;
 
     // Geplande warmup-sets eerst (op ~50% van het werkgewicht).
-    const firstWorkWeight = prevByExSet[pe.exercise_id]?.[1]?.weight ?? pe.weight ?? null;
+    const firstWorkWeight = pe.use_target_weight
+      ? pe.weight
+      : (prevByExSet[pe.exercise_id]?.[1]?.weight ?? pe.weight ?? null);
     const warmWeight = firstWorkWeight ? Math.round(firstWorkWeight * 0.5 * 2) / 2 : null;
     for (let w = 0; w < warmups; w++) {
       rows.push({
-        session_id: session.id,
         exercise_id: pe.exercise_id,
         exercise_name: exercise?.name ?? null,
         set_number: ++setNo,
@@ -223,18 +220,20 @@ export async function startWorkout(formData: FormData) {
     }
 
     for (let i = 1; i <= setCount; i++) {
-      // Vorige keer heeft voorrang; anders de geplande waarde uit het schema.
+      // Explicit targets take priority only for regular sets.
       const prevSet = prevByExSet[pe.exercise_id]?.[i];
       const mode = prevSet ?? first;
       const measured = !!mode && !isStandard(mode);
-      const weight = prevSet?.weight ?? (measured ? null : (pe.weight ?? null));
+      const weight =
+        pe.use_target_weight && !measured
+          ? pe.weight
+          : (prevSet?.weight ?? (measured ? null : (pe.weight ?? null)));
       // Reps NIET voorinvullen vanuit het schema-doel (dat is een bereik, bv 8-10);
       // alleen je werkelijke reps van vorige keer. Het doel toont als placeholder.
       const reps = prevSet?.reps ?? null;
       const oneRm = measured ? null : (prevSet?.one_rep_max ?? pe.one_rep_max ?? null);
       const rir = null;
       rows.push({
-        session_id: session.id,
         exercise_id: pe.exercise_id,
         exercise_name: exercise?.name ?? null,
         set_number: ++setNo,
@@ -251,11 +250,25 @@ export async function startWorkout(formData: FormData) {
     }
   }
 
-  if (rows.length > 0) {
-    await supabase.from("workout_sets").insert(rows).throwOnError();
-  }
-
-  redirect(`/workout/${session.id}`);
+  const targets = snapshot(
+    planned.map((e) => ({
+      ...e,
+      name: (e.exercise as unknown as { name: string } | null)?.name ?? e.exercise_id,
+    })),
+    program,
+    day,
+  );
+  const { data: id } = await supabase
+    .rpc("begin_program_session", {
+      p_day: dayId,
+      p_routine: routineId,
+      p_started: started,
+      p_targets: targets,
+      p_sets: rows,
+    })
+    .throwOnError();
+  if (!id) throw Error("Workout unavailable");
+  redirect("/workout/" + id);
 }
 
 interface SetInput extends Measurement {

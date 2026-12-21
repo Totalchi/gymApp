@@ -1,3 +1,4 @@
+import { validSnapshot } from "@/lib/program";
 import { createClient } from "@/lib/supabase/server";
 import { validJob, type Job } from "@/lib/offlineTraining";
 import { recordPRs } from "@/lib/workoutRecords";
@@ -32,19 +33,24 @@ export async function POST(request: Request) {
     session_id: job.sessionId,
     rir: s.rir ?? null,
   }));
-  const { data, error } = await supabase.rpc("finish_training_once", {
-    p_session: job.sessionId,
-    p_receipt: job.receipt,
-    p_new: job.local,
-    p_started: job.performedAt,
-    p_finished: job.finished,
-    p_name: job.dayName,
-    p_day: job.dayId ?? null,
-    p_routine: job.routineId ?? null,
-    p_sets: rows,
-    p_notes: job.notes.trim() || null,
-    p_seconds: job.seconds,
-  });
+  const planned = job.local && validSnapshot(job.targets);
+  const { data, error } = await supabase.rpc(
+    planned ? "finish_planned_once" : "finish_training_once",
+    {
+      ...(planned ? { p_targets: job.targets } : {}),
+      p_session: job.sessionId,
+      p_receipt: job.receipt,
+      p_new: job.local,
+      p_started: job.performedAt,
+      p_finished: job.finished,
+      p_name: job.dayName,
+      p_day: job.dayId ?? null,
+      p_routine: job.routineId ?? null,
+      p_sets: rows,
+      p_notes: job.notes.trim() || null,
+      p_seconds: job.seconds,
+    },
+  );
   if (error) return new Response(null, { status: 503 });
   if (data === "conflict") return new Response(null, { status: 409 });
   if (data !== "saved" && data !== "replay") return new Response(null, { status: 503 });

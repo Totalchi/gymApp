@@ -1,3 +1,5 @@
+import { ProgramEditor } from "@/components/ProgramEditor";
+import { gymDay } from "@/lib/training";
 import { GraduationCap } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -48,6 +50,16 @@ export default async function RoutinePage({ params }: { params: Promise<{ id: st
     .order("day_order")
     .order("id");
 
+  const program = isCoachEditing
+    ? null
+    : (
+        await supabase
+          .from("routine_programs")
+          .select("revision,start_day,weeks")
+          .eq("routine_id", id)
+          .maybeSingle()
+          .throwOnError()
+      ).data;
   const days: RoutineDayWithExercises[] = (daysRaw ?? []).map((d) => ({
     ...d,
     exercises: [...(d.routine_exercises ?? [])].sort(
@@ -77,6 +89,15 @@ export default async function RoutinePage({ params }: { params: Promise<{ id: st
           {routine.description && <p className="mt-1 text-muted">{routine.description}</p>}
         </div>
 
+        {!isCoachEditing && (
+          <ProgramEditor
+            key={id}
+            today={gymDay(new Date())}
+            routine={id}
+            days={days}
+            program={program}
+          />
+        )}
         {!isCoachEditing && (
           <form action={setRotation} className="card-flat mb-4 p-4">
             <input type="hidden" name="id" value={id} />

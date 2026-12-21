@@ -492,6 +492,20 @@ export default async function DashboardPage() {
           </div>
         )}
         <h2 className="mb-3 text-xl font-bold">{t("dash.title")}</h2>
+        <Link
+          href="/start"
+          className="card-flat mb-3 flex min-h-14 items-center justify-between gap-2 p-4 text-sm"
+        >
+          <span>
+            <strong className="block text-base text-primary">
+              {lang === "en" ? "Quick start" : "Snelle start"}
+            </strong>
+            {lang === "en"
+              ? "Build a routine around your days, time and equipment."
+              : "Maak een schema op basis van je dagen, tijd en materiaal."}
+          </span>
+          <span className="text-xl text-primary">→</span>
+        </Link>
         {/* Nieuw schema (inklapbaar zodat het dashboard rustig blijft) */}
         <details className="group mb-4 overflow-hidden card-flat">
           <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-4 font-semibold">
@@ -522,8 +536,8 @@ export default async function DashboardPage() {
               ))}
             </div>
             <div className="mt-5">
-              <Link href="/templates" className="inline-block btn-primary px-6 py-3">
-                {t("onb.useTemplate")}
+              <Link href="/start" className="inline-block btn-primary px-6 py-3">
+                {lang === "en" ? "Build my first routine" : "Mijn eerste schema maken"}
               </Link>
               <p className="mt-2 text-xs text-faint">{t("onb.or")}</p>
             </div>

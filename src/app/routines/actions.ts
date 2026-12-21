@@ -385,7 +385,16 @@ export async function swapRoutineExercise(formData: FormData) {
   const oldExerciseId = row?.exercise_id as string | undefined;
   if (oldExerciseId === newExerciseId) return;
 
-  await supabase.from("routine_exercises").update({ exercise_id: newExerciseId }).eq("id", id);
+  await supabase
+    .from("routine_exercises")
+    .update({
+      exercise_id: newExerciseId,
+      use_target_weight: false,
+      weight: null,
+      input_unit: null,
+      one_rep_max: null,
+    })
+    .eq("id", id);
 
   await notifyAssignedRoutineChange(supabase, user.id, routineId, "coach_swap", {
     from: await exerciseName(supabase, oldExerciseId),
@@ -439,6 +448,7 @@ export async function updateRoutineExercise(formData: FormData) {
       reps,
       reps_max: repsMax,
       weight,
+      ...(weight == null ? { use_target_weight: false } : {}),
       input_unit: unit,
       rir,
       rir_max: rirMax,

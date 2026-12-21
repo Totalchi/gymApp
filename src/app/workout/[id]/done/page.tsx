@@ -1,3 +1,5 @@
+import { compareTargets, validSnapshot, type Snapshot } from "@/lib/program";
+import { PlanReview } from "@/components/PlanReview";
 import { describeSet, isStandard } from "@/lib/measurement";
 import { variantBests, metricName, metricValue } from "@/lib/variantRecords";
 import { allPages } from "@/lib/pages";
@@ -30,7 +32,7 @@ export default async function WorkoutDonePage({
 
   const { data: session } = await supabase
     .from("workout_sessions")
-    .select("id, day_name, performed_at, duration_seconds,notes")
+    .select("id, day_name, performed_at, duration_seconds,notes,workout_targets(plan)")
     .eq("user_id", user?.id ?? "")
     .not("completed_at", "is", null)
     .eq("id", id)
@@ -50,6 +52,7 @@ export default async function WorkoutDonePage({
       .order("id")
       .range(from, to),
   );
+  const plan = (session.workout_targets as unknown as { plan?: Snapshot })?.plan;
   const sets = thisSets.filter((s) => s.set_type !== "warmup");
   const exerciseIds = Array.from(new Set(sets.map((s) => s.exercise_id)));
   const choices = new Map<
@@ -245,6 +248,9 @@ export default async function WorkoutDonePage({
               : "Kies Herhaal in je geschiedenis om alle meetwijzen opnieuw te gebruiken. Schemadoelen gebruiken alleen Gewicht en reps."}
           </p>
         )}
+        {validSnapshot(plan) && plan.entries.length ? (
+          <PlanReview session={id} week={plan.week} review={compareTargets(plan, thisSets)} />
+        ) : null}
         <SessionPlan
           session={id}
           title={session.day_name ?? (en ? "My routine" : "Mijn schema")}

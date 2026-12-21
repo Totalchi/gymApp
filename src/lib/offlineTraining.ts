@@ -1,3 +1,6 @@
+import { snapshot, type Snapshot, type Program } from "./program";
+import { gymDay } from "./training";
+import { fromKg, toKg } from "./units";
 import { measureFields, isStandard, timed, type Measurement } from "./measurement";
 import type { Exercise, SetType } from "./types";
 import type { LoggerInitialGroup } from "../components/WorkoutLogger";
@@ -11,12 +14,15 @@ export type Previous = Measurement & {
   reps: number | null;
 };
 export type Plan = {
+  program?: Program | null;
   id: string;
   routineId: string;
   routine: string;
   name: string;
   weekday: number | null;
   entries: {
+    id?: string;
+    use_target_weight?: boolean;
     exercise_id: string;
     position: number;
     sets: number;
@@ -45,6 +51,7 @@ export type Kit = {
   unit: "kg" | "lb";
 };
 export type Session = {
+  targets?: Snapshot;
   owner: string;
   sessionId: string;
   dayName: string;
@@ -113,11 +120,35 @@ export function validJob(job: Job) {
     )
   );
 }
-export function planGroups(kit: Kit, plan: Plan): LoggerInitialGroup[] {
-  return plan.entries.map((p) => {
+export function planSnapshot(kit: Kit, plan: Plan, date: string) {
+  return snapshot(
+    plan.entries.map((p, i) => ({
+      ...p,
+      name: kit.exercises.find((e) => e.id === p.exercise_id)?.name ?? p.exercise_id,
+      id: p.id ?? "legacy-" + i,
+      weight: p.kg ?? toKg(p.weight, kit.unit),
+    })),
+    plan.program,
+    gymDay(date),
+  );
+}
+export function planGroups(
+  kit: Kit,
+  plan: Plan,
+  targets = planSnapshot(kit, plan, new Date().toISOString()),
+): LoggerInitialGroup[] {
+  return plan.entries.map((base, index) => {
+    const target = targets.entries[index];
+    const p = {
+      ...base,
+      sets: target.sets,
+      weight: fromKg(target.weight, kit.unit),
+      kg: target.weight,
+    };
+    const fixed = !!target.use_target_weight;
     const ex = kit.exercises.find((e) => e.id === p.exercise_id);
     const previous = Object.hasOwn(kit.previous, p.exercise_id) ? kit.previous[p.exercise_id] : [];
-    const first = previous[0]?.weight ?? p.weight;
+    const first = fixed ? p.weight : (previous[0]?.weight ?? p.weight);
     const warmups = !previous.length || isStandard(previous[0]) ? (p.warmup_sets ?? 0) : 0;
     return {
       exerciseId: p.exercise_id,
@@ -143,13 +174,15 @@ export function planGroups(kit: Kit, plan: Plan): LoggerInitialGroup[] {
           ...measureFields(warm ? undefined : (prev ?? previous[0])),
           setType: warm ? "warmup" : "normal",
           completed: false,
-          kg: warm ? undefined : (prev?.kg ?? (measured ? null : p.kg)),
+          kg: warm ? undefined : fixed && !measured ? p.kg : (prev?.kg ?? (measured ? null : p.kg)),
           maxKg: measured ? null : p.maxKg,
           weight: warm
             ? first
               ? Math.round(first) / 2
               : null
-            : (prev?.weight ?? (measured ? null : p.weight)),
+            : fixed && !measured
+              ? p.weight
+              : (prev?.weight ?? (measured ? null : p.weight)),
           reps: warm ? null : (prev?.reps ?? null),
           oneRm: warm || measured ? null : p.one_rep_max,
           rir: null,

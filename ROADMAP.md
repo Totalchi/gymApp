@@ -1,6 +1,6 @@
 # GymApp · Voortgang van het verbeterplan
 
-**38 gebouwd · 3 gedeeltelijk · 20 open**
+**41 gebouwd · 3 gedeeltelijk · 17 open**
 
 De nummers volgen het rapport van 20 december 2026. Gebouwd betekent dat de functie in deze versie zit. De mobiele controles gebruiken Chromium en een gesimuleerde server. Tests met sporters en fysieke Apple-toestellen staan apart.
 
@@ -15,12 +15,15 @@ De nummers volgen het rapport van 20 december 2026. Gebouwd betekent dat de func
 7. Ga naar [Jouw week](https://gymtotalchi.vercel.app/planning) om een gemiste training op te schuiven of een periode te vergelijken. Via [Meer](https://gymtotalchi.vercel.app/menu) kun je Jouw week vastzetten.
 8. Tik in een open set op **Meten**. Kies bijvoorbeeld **Afstand**, tik op **500 m**, vul 120 seconden in en vink af. Met **Kopieer naar volgende open sets** kun je de waarden en meetwijze overnemen. Na de laatste gewone werkset kun je dezelfde prestatie in één tik herhalen.
 9. Ga naar [Voortgang](https://gymtotalchi.vercel.app/progress) en kies bij **Andere meetwijzen** de oefening. Open onder de grafiek de beste set per training.
+10. Kies [Snelle start](https://gymtotalchi.vercel.app/start) voor één voorstel met 1 tot 4 trainingsdagen, ongeveer 20, 35 of 60 minuten en je beschikbare materiaal. Pas na **Maak dit schema** wordt het bewaard.
+11. Open je schema en kies **Meerweekse planning**. Selecteer een startmaandag en stel week één in. Kopieer in week vier de eerste week, pas de belasting aan en bewaar het programma. Voor offline gebruik moet de download bijgewerkt zijn.
+12. Na afloop van een geplande training zie je **Gepland en uitgevoerd**. Vink bijvoorbeeld alleen het aantal herhalingen aan en kies **Basisschema aanpassen**. Aparte weekdoelen blijven voorrang krijgen.
 
 ## Eerstvolgende technische stappen
 
 1. Controleer grote trainingshistorieken in een aparte database en test de mobiele bediening met VoiceOver.
-2. Geef nieuwe gebruikers een optionele snelle start op basis van beschikbare tijd, trainingsdagen en materiaal.
-3. Laat na afloop zien wat er afweek van het schema en welke aanpassingen je kunt bewaren.
+2. Geef oefeningen persoonlijke zoeknamen en voeg Nederlandstalige uitleg toe. Neem de zoeknamen ook mee in de offline download.
+3. Maak oefenfoto’s optioneel offline beschikbaar en laat vooraf de downloadgrootte zien.
 
 ## 1 · Betrouwbaarheid
 
@@ -65,9 +68,9 @@ De nummers volgen het rapport van 20 december 2026. Gebouwd betekent dat de func
 | 27 | Maak een verkorte training met één keuze | Gebouwd | Meer → Training inkorten. Kies 20, 35 of 60 minuten en vink hoofdoefeningen aan. Je ziet vooraf wat vervalt. Begonnen oefeningen en supersets blijven samen. |
 | 28 | Schuif een gemiste dag door | Gebouwd | Via Jouw week verplaats je één training of ook de volgende open trainingen in die week. Bekijk de datums en draai de laatste verplaatsing per schema terug. Vaste weekdagen blijven staan. |
 | 29 | Laat schema’s een vaste volgorde volgen | Gebouwd | Kies per schema tussen weekdagen en een vaste volgorde. Vandaag stelt in een rotatie de volgende trainingsdag voor en slaat rustdagen over. |
-| 30 | Laat een nieuw lid snel beginnen | Open | Vraag optioneel naar trainingsdagen, tijd en materiaal. Laat overslaan toe en bied één passend schema met uitleg aan. |
-| 31 | Bouw programma’s met meerdere weken | Open | Kopieer een week en wijzig het aantal sets of de belasting voor week vier zonder de eerste drie weken te veranderen. |
-| 32 | Toon wat er na een training veranderde | Open | Vergelijk uitgevoerd en gepland bij afronden. Laat per wijziging kiezen tussen eenmalig en toepassen op toekomstige trainingen. |
+| 30 | Laat een nieuw lid snel beginnen | Gebouwd | Snelle start is optioneel. Je kiest dagen, tijd en materiaal en krijgt één voorstel met oefeningen, sets en herhalingen per dag. Pas na bevestiging maakt de app een nieuw schema. |
+| 31 | Bouw programma’s met meerdere weken | Gebouwd | Programma’s duren 1 tot 12 kalenderweken vanaf maandag. Kopieer weekdoelen, wijzig sets of gewicht en draai de laatste wijziging terug. Ook offline wordt de week bepaald bij aanvang van de training. |
+| 32 | Toon wat er na een training veranderde | Gebouwd | De app bewaart bij de start de doelen van die dag. Na afronden kies je per vergelijkbaar verschil wat in je basisschema komt. Overgeslagen of extra oefeningen en wisselende waarden worden niet automatisch overgenomen. Een verouderde wijziging wordt geweigerd. |
 | 33 | Maak doelen met herhalingen of frequentie | Gebouwd | Volg afgeronde trainingen per kalenderweek, reps in één werkset of gewicht bij een minimumaantal reps. De app beoordeelt de uitvoering niet. |
 | 34 | Toon meerdere soorten persoonlijk record | Gebouwd | Na afloop zie je aparte records voor gewicht, herhalingen bij hetzelfde gewicht, werkvolume en geschatte 1RM. Een eerste meting is een startpunt. |
 | 35 | Vergelijk de laatste drie trainingen vanuit de set | Gebouwd | Via het oefenpaneel laad je online tot drie eerdere sessies met alle werksets en sessienotities. Offline is de laatste bewaarde prestatie beschikbaar. |

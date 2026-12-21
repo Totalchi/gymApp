@@ -1,4 +1,5 @@
 "use client";
+import type { Snapshot } from "@/lib/program";
 import {
   measureFields,
   isStandard,
@@ -163,6 +164,7 @@ export function WorkoutLogger({
   sessionId,
   owner,
   offlineKit,
+  targets,
   dayId,
   routineId,
   local = false,
@@ -177,6 +179,7 @@ export function WorkoutLogger({
   owner: string;
   offlineKit?: Kit;
   local?: boolean;
+  targets?: Snapshot;
   dayId?: string;
   routineId?: string;
   dayName: string;
@@ -1055,6 +1058,7 @@ export function WorkoutLogger({
           local,
           performedAt,
           finished: new Date().toISOString(),
+          targets,
           receipt: receipt.current,
           sets: logged,
           notes,

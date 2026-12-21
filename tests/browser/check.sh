@@ -16,3 +16,4 @@ done
 node tests/browser/offline.cjs
 node tests/browser/training.cjs
 node tests/browser/measurements.cjs
+node tests/browser/program.cjs

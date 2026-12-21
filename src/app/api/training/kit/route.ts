@@ -33,7 +33,7 @@ export async function GET() {
     supabase
       .from("routines")
       .select(
-        "id,name,routine_days(id,name,weekday,day_type,day_order,routine_exercises(exercise_id,position,sets,warmup_sets,reps,reps_max,rest,weight,one_rep_max,rir,superset_group,notes,unilateral))",
+        "id,name,routine_programs(start_day,weeks,revision),routine_days(id,name,weekday,day_type,day_order,routine_exercises(id,use_target_weight,exercise_id,position,sets,warmup_sets,reps,reps_max,rest,weight,one_rep_max,rir,superset_group,notes,unilateral))",
       )
       .eq("user_id", user.id)
       .order("position")
@@ -61,6 +61,7 @@ export async function GET() {
         name: day.name,
         weekday: day.weekday,
         routineId: routine.id,
+        program: routine.routine_programs as unknown as Plan["program"],
         routine: routine.name,
         entries: (day.routine_exercises ?? [])
           .map((e) => ({
