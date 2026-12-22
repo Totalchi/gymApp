@@ -22,6 +22,7 @@ export function TestMonitor() {
   const path = usePathname();
   const [running, run] = useState(false);
   useEffect(() => {
+    if (path === "/test") return;
     const refresh = () => run(!!current() && !current()?.seconds);
     refresh();
     function tap(e: MouseEvent) {
@@ -42,7 +43,7 @@ export function TestMonitor() {
       document.removeEventListener("click", tap, true);
     };
   }, [path]);
-  if (!running) return null;
+  if (!running || path === "/test") return null;
   return (
     <button
       type="button"

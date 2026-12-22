@@ -6,7 +6,7 @@ GymPilot is een aparte proefapp voor iOS 17 en watchOS 10 of hoger. Voor de [pub
 
 1. [Download de broncode](https://github.com/Totalchi/gymApp/archive/refs/heads/main.zip) op een Mac en pak het zipbestand uit. Installeer Xcode met de iOS- en watchOS-platformen en open Xcode één keer.
 2. Open Terminal in de uitgepakte map waar ook de map `apple` staat. Installeer XcodeGen met `brew install xcodegen` als het ontbreekt.
-3. Voer `bash apple/check.sh` uit voor de Swift-tests en de build van de drie onderdelen. Met `bash apple/simulator.sh` bouw je de simulatorversie en start je de automatische controles op beschikbare iPhone- en Watch-simulators. Dit script gebruikt de eerste beschikbare simulator van elk type. Gebruik hiervoor lege testsimulators. Het script sluit ze na afloop af.
+3. Voer `bash apple/check.sh` uit voor de Swift-tests en de build van de drie onderdelen. Met `bash apple/simulator.sh` bouw je de simulatorversie en start je de automatische controles op beschikbare iPhone- en Watch-simulators. Dit script gebruikt een beschikbare simulator van elk type met voorkeur voor iOS 18 en watchOS 11. Gebruik hiervoor lege testsimulators. Het script sluit ze na afloop af.
 4. De [automatische Apple-builds](https://github.com/Totalchi/gymApp/actions/workflows/apple.yml) bieden bij een geslaagde simulatorbuild ook het pakket **GymPilot-Simulator**. Bekijk de tekstbestanden voor de uitgevoerde controles. Zonder beschikbaar apparaat verschijnt een waarschuwing en ontbreekt het bijbehorende testresultaat. Het pakket is uitsluitend bruikbaar in Simulator.
 
 ## Op je eigen toestellen zodra je een team hebt

@@ -11,6 +11,13 @@ const assert = require("node:assert/strict");
       locale: "nl-BE",
     });
     const page = await ctx.newPage();
+    await page.addInitScript(() => {
+      if (!sessionStorage.getItem("gym-trial"))
+        sessionStorage.setItem(
+          "gym-trial",
+          JSON.stringify({ task: 1, start: Date.now(), taps: 7 }),
+        );
+    });
     const failures = [],
       writes = [];
     page.on("pageerror", (e) => failures.push(e.message));
@@ -65,6 +72,23 @@ const assert = require("node:assert/strict");
     await tap("Wissen en opnieuw beginnen");
     await page.getByText("Begin de test").waitFor();
     assert.equal(await page.evaluate(() => sessionStorage.getItem("gym-public-trial-v1")), null);
+    assert.equal(await page.locator("#stop-trial").count(), 0);
+    assert.equal(
+      await page.evaluate(() => JSON.parse(sessionStorage.getItem("gym-trial")).taps),
+      7,
+    );
+    await tap("Begin de test");
+    for (let i = 0; i < 3; i++) {
+      await tap("Start opdracht");
+      await tap("Overslaan");
+      await tap("Volgende opdracht");
+    }
+    await tap("Zonder video afronden");
+    await page.getByText("Bekijk of kopieer tekst").click();
+    assert.equal(
+      (await page.getByLabel("Testresultaat").inputValue()).match(/overgeslagen/g).length,
+      4,
+    );
     assert.deepEqual(writes, []);
     assert.deepEqual(failures, []);
     console.log(

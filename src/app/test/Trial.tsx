@@ -115,7 +115,8 @@ export function Trial() {
     [playable, setPlayable] = useState(false),
     [feedback, note] = useState("");
   const title = useRef<HTMLHeadingElement>(null),
-    taps = useRef(0);
+    taps = useRef(0),
+    reopenedOffline = useRef(false);
   function save(value: State) {
     const next = { ...value, taps: taps.current };
     update(next);
@@ -134,6 +135,12 @@ export function Trial() {
           update(x);
           taps.current = x.taps;
           edit(demoRows(x.task));
+          reopenedOffline.current =
+            x.task === 2 &&
+            !!x.saved &&
+            x.phase === "go" &&
+            !navigator.onLine &&
+            location.hash === "#opnieuw";
           restore(!!x.saved && x.phase === "go");
         }
       }
@@ -487,7 +494,7 @@ export function Trial() {
                   onClick={() => {
                     save({
                       ...s,
-                      offline: !navigator.onLine && resume && location.hash === "#opnieuw",
+                      offline: reopenedOffline.current && resume,
                     });
                     restore(false);
                   }}
