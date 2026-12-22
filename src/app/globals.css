@@ -541,3 +541,20 @@ main h1 {
 
 .rir-help {display:none}
 div:has(> .rir-field:focus-within) + .rir-help {display:block}
+
+/* Keep controls usable when the browser scales text independently of the viewport. */
+.logger .step-field button {width:44px;min-height:44px}
+.logger .set-editor button,.logger .set-editor label:has(select),.logger summary,
+.logger [role="menu"] button,.logger .rest-strip button,.logger section header button{min-height:44px}
+.logger .set-editor button,.logger .set-editor label,.logger section header{overflow-wrap:anywhere}
+.logger .step-field input{scroll-margin-block:110px}
+.logger .rest-strip {flex-wrap:wrap}
+.logger :focus-visible {outline:2px solid currentColor;outline-offset:-2px}
+@container(max-width:250px) {
+  .set-values > div {display:block}
+  .set-values > div > div:first-child {flex-direction:row;align-items:center;flex-wrap:wrap}
+}
+@media(max-width:420px) {
+ .logger .rest-strip button{padding-inline:6px}
+ .logger .set-editor .grid-cols-5 {grid-template-columns:repeat(auto-fit,minmax(44px,1fr))}
+}

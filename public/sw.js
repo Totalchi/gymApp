@@ -214,6 +214,8 @@ async function sendPending() {
     for (const job of jobs.sort((a, b) => a.finished.localeCompare(b.finished))) {
       if (job.owner !== owner || job.problem === 409) continue;
       // The endpoint requires the signed-in user and checks ownership on every request.
+      let accepted = false;
+      try {
       const res = await fetch("/api/training/sync", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Gym-Sync": "1" },
@@ -225,6 +227,10 @@ async function sendPending() {
         continue;
       }
       if ((await res.json()).receipt !== job.receipt) throw Error("Unconfirmed training");
+      accepted = true;
+      } finally {
+        await countBackgroundAttempt(accepted).catch(() => {});
+      }
       await new Promise((resolve, reject) => {
         const tx = db.transaction("queue", "readwrite"),
           store = tx.objectStore("queue");
@@ -242,4 +248,27 @@ async function sendPending() {
   } finally {
     db.close();
   }
+}
+
+// Same aggregate as foreground upload attempts. Never include a session identifier.
+async function countBackgroundAttempt(ok) {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open("gym-quality", 1);
+    req.onupgradeneeded = () => req.result.createObjectStore("counts");
+    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      const db = req.result;
+      const tx = db.transaction("counts","readwrite");
+      const store = tx.objectStore("counts");
+      const read = store.get(1);
+      read.onsuccess = () => {
+        if (!read.result) return;
+        const t = read.result;
+        t.attempts++;
+        if (!ok) t.failures++;
+        store.put(t,1);
+      };
+      tx.oncomplete = tx.onabort = () => { db.close(); resolve(); };
+    };
+  });
 }

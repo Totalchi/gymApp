@@ -1,3 +1,4 @@
+import { TestMonitor } from "@/components/FieldTest";
 import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/dm-sans";
 import "@fontsource/barlow-condensed/latin-700.css";
@@ -49,6 +50,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <div className="pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-0">{children}</div>
             <BottomNav />
             <AppUpdater />
+            <TestMonitor />
           </UnitProvider>
         </LangProvider>
       </body>

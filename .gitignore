@@ -29,3 +29,9 @@ yarn-error.log*
 
 # vercel
 .vercel
+
+# Local Supabase CLI and generated Xcode project
+/supabase/.temp/
+/apple/*.xcodeproj/
+/apple/*Info.plist
+/apple/GymPilot.entitlements

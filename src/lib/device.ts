@@ -1,3 +1,4 @@
+import { quality } from "./quality";
 import { measureFields } from "./measurement";
 import { fromKg } from "./units";
 import { parseCookieHeader, stringFromBase64URL } from "@supabase/ssr";
@@ -146,15 +147,21 @@ export async function background() {
 }
 export async function upload(job: Job) {
   if (job.owner !== owner()) return 401;
-  const r = await fetch("/api/training/sync", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Gym-Sync": "1" },
-    redirect: "error",
-    body: JSON.stringify(job),
-    signal: AbortSignal.timeout(12000),
-  });
-  if (!r.ok) return r.status;
-  return (await r.json()).receipt === job.receipt ? 200 : 502;
+  let ok = false;
+  try {
+    const r = await fetch("/api/training/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Gym-Sync": "1" },
+      redirect: "error",
+      body: JSON.stringify(job),
+      signal: AbortSignal.timeout(12000),
+    });
+    if (!r.ok) return r.status;
+    ok = (await r.json()).receipt === job.receipt;
+    return ok ? 200 : 502;
+  } finally {
+    void quality(ok ? "ok" : "failed").catch(() => {});
+  }
 }
 let active: Promise<void> | undefined;
 export function drain() {

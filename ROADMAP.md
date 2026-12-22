@@ -1,6 +1,6 @@
 # GymApp · Voortgang van het verbeterplan
 
-**51 gebouwd · 4 gedeeltelijk · 6 open**
+**55 gebouwd · 6 gedeeltelijk · 0 onaangeroerd**
 
 De nummers volgen het rapport van 20 december 2026. Gebouwd betekent dat de functie in deze versie zit. De mobiele controles gebruiken Chromium en een gesimuleerde server. Tests met sporters en fysieke Apple-toestellen staan apart.
 
@@ -28,11 +28,15 @@ De nummers volgen het rapport van 20 december 2026. Gebouwd betekent dat de func
 20. Open [Coaching](https://gymtotalchi.vercel.app/coach). Onder **Wat ziet …?** kies je per coach of je metingen en gemarkeerde foto’s deelt. Bestaande koppelingen starten ook met beide opties uit.
 21. Open als coach een taak, kies een oefening of set en geef feedback. Bekijk als sporter bij **Vandaag** de nieuwe feedback en schemawijzigingen. Tijdens het online trainen vind je de feedback terug bij de oefening.
 
-## Eerstvolgende technische stappen
+22. Kies [Meldingen](https://gymtotalchi.vercel.app/notifications) en open **Mijn herinneringen**. Kies je dagen, tijd in Brussel en stille uren. Na bewaren vervangt dit de oude slimme herinneringen.
+23. Open [Instellingen](https://gymtotalchi.vercel.app/settings) en kies **Snelheid en praktijktest** om de meting op dit toestel te starten. **Stop en wis tellers** verwijdert de snelheidsmetingen. De testresultaten kun je apart wissen.
+24. Voor de [Apple-proef](apple/README.md) is de afzonderlijke GymPilot-app nodig. Een proefbestand voor Gezondheid staat bij afgeronde trainingen met een geldige duur.
 
-1. Controleer grote trainingshistorieken in een aparte database en test de mobiele bediening met VoiceOver.
-2. Test de optionele videofunctie met een kleine groep, inclusief verwijderen en het verstrijken van de toegang.
-3. Werk persoonlijke tijdstippen, trainingsdagen en stille uren voor herinneringen uit.
+## Wat nog praktijkcontrole vraagt
+
+1. Laat vijf sporters op een testaccount elk dezelfde drie taken uitvoeren. Test daarna met toestemming de videofunctie met een coach.
+2. Controleer VoiceOver, toetsenbord en push op een fysieke iPhone.
+3. Test de ondertekende Apple-app op twee gekoppelde toestellen. Controleer de timer, dubbele invoer, geweigerde toestemming, offline loggen en conflicten.
 
 ## 1 · Betrouwbaarheid
 
@@ -42,12 +46,12 @@ De nummers volgen het rapport van 20 december 2026. Gebouwd betekent dat de func
 | 2 | Maak het gewichtsadvies controleerbaar | Gebouwd | Gelijke werksets en topsets hebben elk hun eigen regel. Open het advies voor de uitleg en de vorige werksets. |
 | 3 | Gebruik de echte gewichtsstap | Gebouwd | Het advies volgt de stap van de oefening, ook bij 1,25. Per account en eenheid op het toestel bewaard. |
 | 4 | Bewaar de eenheid bij elk gewicht | Gebouwd | Gewichten blijven in kg opgeslagen. Nieuwe invoer bewaart de gekozen eenheid. Bij de eerste wissel naar lb bevestig je dat oudere waarden in kg staan. |
-| 5 | Controleer of de hele geschiedenis meetelt | Gedeeltelijk | Export, doelen, records en historiek laden in delen. De paginering is getest met 2.501 rijen. Controleer ook een record op de laatste rij bij doelen en meldingen op de echte database. |
+| 5 | Controleer of de hele geschiedenis meetelt | Gebouwd | De browserproef vindt het hoogste gewicht op rij 2.501 en de melding op pagina 51. Op de database is de paginering met gegenereerde gegevens gecontroleerd. Alleen zichtbare meldingen worden als gelezen gemarkeerd. |
 | 6 | Benoem werkvolume en totaalvolume apart | Gebouwd | Statistieken tonen totaalvolume inclusief opwarming. De spierkaart en vergelijkingen tonen werkvolume. In gedeelde trainingen, de feed en de samenvatting staan beide waarden. |
 | 7 | Gebruik dezelfde kalenderdag in elk scherm | Gebouwd | Historiek, CSV, voeding en de datum bij lichaamsmetingen gebruiken Europe/Brussels. Middernacht getest in zomer en winter. |
 | 8 | Meld wanneer profielwijzigingen mislukken | Gebouwd | Een mislukte profielwijziging geeft uitleg. Bij een bezette gebruikersnaam blijft je invoer staan. |
 | 9 | Maak wachtende trainingen herstelbaar | Gebouwd | Bekijk een wachtende sessie en bewaar die als JSON. Herstel onder hetzelfde account met de oorspronkelijke ontvangstbevestiging. |
-| 10 | Test de volledige training bij iedere release | Gedeeltelijk | De browsertests controleren onder meer hervatten, wisselen, herstellen, opnieuw verzenden en accountwisseling met testgegevens. Maak een geslaagde test verplicht vóór publicatie. |
+| 10 | Test de volledige training bij iedere release | Gebouwd | De productiebuild wacht op de geslaagde CI- en mobiele controles van dezelfde commit op main. Een mislukte of ontbrekende controle blokkeert de uitrol. |
 
 ## 2 · Sneller trainen
 
@@ -67,7 +71,7 @@ De nummers volgen het rapport van 20 december 2026. Gebouwd betekent dat de func
 | 22 | Geef aan of gewicht per hand geldt | Gebouwd | Per hand telt dubbel, samen telt één keer. Je ziet de berekening en de app hergebruikt de vorige meetwijze per oefening en set. Offline gebruikt ze de gedownloade en nog te versturen trainingen. |
 | 23 | Bewaar het werkelijke aantal schijven | Gebouwd | Beperk het aantal paren per maat. De calculator kiest het hoogst haalbare gewicht tot aan het doel. |
 | 24 | Maak een schema van een geslaagde vrije training | Gebouwd | Maak vanuit een afgeronde training een schema. Kies oefeningen, sets en herhalingen. Gewichten, vinkjes en notities blijven bij de training. |
-| 25 | Vergroot vaak gebruikte tikvlakken | Gedeeltelijk | Verschillende knoppen zijn vergroot en op 320 en 390 pixels gecontroleerd. Test nog met grote letters, VoiceOver en het echte iPhone-toetsenbord. |
+| 25 | Vergroot vaak gebruikte tikvlakken | Gedeeltelijk | Grotere tikvlakken en herschikking bij smalle invoervelden. Getest met vergrote tekst op 320 pixels. VoiceOver en het echte iPhone-toetsenbord staan nog open. |
 | 26 | Maak de schemabouwer zonder slepen bruikbaar | Gebouwd | Gebruik Omhoog en Omlaag voor dagen en oefeningen. Bij een opslagfout wordt de oude volgorde hersteld. Een praktijktest met VoiceOver blijft open. |
 
 ## 3 · Planning en vooruitgang
@@ -106,11 +110,11 @@ De nummers volgen het rapport van 20 december 2026. Gebouwd betekent dat de func
 | 51 | Maak delen per onderdeel inzichtelijk | Gebouwd | Bekijk de deelinstellingen vanuit het perspectief van de ontvanger. Metingen en gemarkeerde foto’s hebben aparte toestemming per coach. |
 | 52 | Probeer videofeedback met een kleine groep | Gedeeltelijk | Eén optioneel fragment van maximaal 3 MB per oefening voor één coach, met verwijderknop en zeven dagen toegang. De praktijktest met een groep moet nog plaatsvinden. |
 | 53 | Laat gebruikers het menu vereenvoudigen | Gebouwd | Pas Meer per account op dit toestel aan. Zet onderdelen vast, verberg ze en herstel het standaardmenu. Account en instellingen blijven bereikbaar. |
-| 54 | Maak herinneringen persoonlijk | Open | Laat tijd, trainingsdagen en stille uren kiezen. Sla een herinnering over na een afgeronde training en test de overgang naar zomertijd. |
+| 54 | Maak herinneringen persoonlijk | Gebouwd | Eigen dagen, tijd in Brussel en stille uren. De server slaat al afgeronde en gesynchroniseerde dagen over. Zomer- en wintertijd zijn getest. Aflevering op een fysieke telefoon is nog niet bevestigd. |
 | 55 | Laat voeding gisteren corrigeren | Gebouwd | Kies in Voeding een eerdere datum en bewerk dezelfde dagregistratie. |
 | 56 | Toon meerdere lichaamsmetingen als trend | Gebouwd | Kies een lichaamsmeting en periode of vergelijk twee eigen foto's. Een actieve coach krijgt alleen toegang tot foto's die je expliciet deelt. |
-| 57 | Test met vijf sporters in een echte fitnesszaal | Open | Laat zonder uitleg een set herhalen, een toestel wisselen en offline hervatten. Meet tijd, tikken, vergissingen en hulpvragen vóór en na elke wijziging. |
-| 58 | Meet snelheid zonder trainingsinhoud te verzamelen | Open | Meet de tijd tot de eerste bruikbare set en het aandeel mislukte synchronisaties. Stuur geen gewichten, namen, berichten of notities mee. |
-| 59 | Probeer een rusttimer op het vergrendelscherm | Open | Maak eerst een klein iOS-prototype met ActivityKit. Test vergrendelen, pauzeren en hervatten. Dit vraagt een native uitbreiding van de huidige webapp. |
-| 60 | Koppel afgeronde trainingen aan Apple Gezondheid | Open | Start met een optionele native HealthKit-koppeling voor afgeronde trainingen. Test toestemming intrekken en een tweede synchronisatie van dezelfde training. |
-| 61 | Onderzoek zelfstandig loggen op Apple Watch | Open | Test eerst één oefening met gewicht, herhalingen en timer. Controleer offline gedrag en gelijktijdige wijzigingen op de telefoon vóór je uitbreidt. |
+| 57 | Test met vijf sporters in een echte fitnesszaal | Gedeeltelijk | De testmodus registreert tijd en tikken en biedt handmatige invoer van fouten en hulpvragen, per taak en voor of na de wijziging. Nog geen vijf echte deelnemers. |
+| 58 | Meet snelheid zonder trainingsinhoud te verzamelen | Gebouwd | Vrijwillige lokale tellers voor de gemiddelde tijd tot de eerste bewerkbare set en het aandeel mislukte uploadpogingen. De statistieken blijven in de browser. |
+| 59 | Probeer een rusttimer op het vergrendelscherm | Gedeeltelijk | GymPilot bevat een aparte rusttimer met ActivityKit. Pauzeren en hervatten gebeurt in de app. Vergrendelen en hervatten op een echte iPhone is nog te testen. |
+| 60 | Koppel afgeronde trainingen aan Apple Gezondheid | Gedeeltelijk | Optionele bestandsoverdracht naar GymPilot met HealthKit-schrijfrecht en een vaste sleutel tegen dubbels. Toestemming intrekken en opnieuw invoeren op een fysieke iPhone zijn nog te testen. |
+| 61 | Onderzoek zelfstandig loggen op Apple Watch | Gedeeltelijk | De Watch-proef bewaart bench press, gewicht, herhalingen en rusttijd offline. De telefoon ontvangt een afzonderlijk logboek en exporteert CSV. Testen op een gekoppeld horloge staat nog open. |

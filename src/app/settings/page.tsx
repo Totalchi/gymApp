@@ -1,3 +1,4 @@
+import { FieldTest } from "@/components/FieldTest";
 import { createClient } from "@/lib/supabase/server";
 import { Header } from "@/components/Header";
 import { SaveProfile } from "@/components/SaveProfile";
@@ -87,6 +88,7 @@ export default async function SettingsPage() {
         </SaveProfile>
 
         <p className="mt-4 text-xs text-faint">{t("set.langInHeader")}</p>
+        <FieldTest en={lang === "en"} />
       </main>
     </>
   );

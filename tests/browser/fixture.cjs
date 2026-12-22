@@ -7,6 +7,8 @@ let program = null,
   starter = null,
   changes = null;
 const goals = [];
+let quality = false,
+  reminder = null;
 let coaching = false;
 const coachLinks = [
   {
@@ -225,6 +227,28 @@ http
         }),
       );
     switch (endpoint) {
+      case "quality-mode":
+        quality = true;
+        profile.weight_unit = "kg";
+        saved = sets;
+        active.completed_at = null;
+        break;
+      case "reminder_plans":
+        if (req.method === "POST") reminder = JSON.parse(body);
+        response = rows(reminder ? [reminder] : []);
+        break;
+      case "notifications": {
+        if (!quality || req.method !== "GET") break;
+        const from = Number(q.get("offset") ?? 0);
+        response = Array.from({ length: Math.min(51, Math.max(0, 2501 - from)) }, (_, j) => ({
+          id: "note" + (j + from),
+          type: "pr",
+          data: { exercise: "Oefening " + (j + from + 1), e1rm: "120" },
+          created_at: new Date().toISOString(),
+          read_at: null,
+        }));
+        break;
+      }
       case "coach-mode":
         coaching = true;
         saved = sets;
@@ -334,6 +358,12 @@ http
         response = rows([{ display_name: "Test User", role: "coach", ...profile }]);
         break;
       case "goals":
+        if (quality) {
+          response = [
+            { id: "g", kind: "load_reps", target: 125, target_reps: 8, exercise_id: "ex0" },
+          ];
+          break;
+        }
         if (req.method === "POST") {
           goals.push({ ...JSON.parse(body), id: "target" + goals.length });
         }
@@ -479,6 +509,22 @@ http
         );
         break;
       case "workout_sets":
+        if (
+          quality &&
+          q.has("session.user_id") &&
+          q.get("select")?.startsWith("session_id,exercise_id,exercise_name,weight,reps,rir")
+        ) {
+          const from = Number(q.get("offset") ?? 0);
+          response = Array.from({ length: Math.min(500, Math.max(0, 2501 - from)) }, (_, i) => ({
+            ...sets[0],
+            exercise_id: "ex0",
+            reps: 8,
+            set_type: "normal",
+            weight: from + i === 2500 ? 150 : 60,
+            completed: true,
+          }));
+          break;
+        }
         if (
           q.get("exercise_id") === "eq.ex0" &&
           q.get("select")?.includes("elapsed_s") &&

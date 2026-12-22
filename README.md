@@ -266,3 +266,13 @@ Voer na 0037 de [coachingmigratie](supabase/migrations/20261221193347_coaching_f
 - Ontkoppelen verwijdert bijbehorende filmpjes en oefenfeedback. De evaluaties worden privé. De sporter behoudt de wijzigingshistoriek. Het huidige persoonlijke back-upformaat bevat geen coachinggegevens of evaluaties.
 
 De mobiele test in `tests/browser/coaching.cjs` werkt met fictieve gegevens. Voer `node tests/database/coaching.mjs` uit vanuit de projectmap met `@electric-sql/pglite` beschikbaar voor de afzonderlijke rechtenproef met twee coaches. Deze tests gebruiken geen echte video’s of productieaccounts.
+
+## Persoonlijke herinneringen en releasecontrole
+
+Voer na coaching de [migratie voor persoonlijke herinneringen](supabase/migrations/20261222090451_personal_reminders.sql) uit. De persoonlijke taak maakt elke minuut alleen de verschuldigde meldingen aan. Een afzonderlijke taak verwijdert ieder uur verlopen videorijen en oude verzendbewijzen. Controleer beide taken in Supabase Cron. Bij een ander productiedomein moet ook de bestemming van de pushaanvraag in de database worden aangepast.
+
+- De tijden volgen Europe/Brussels. Bij een overgeslagen uur schuift de melding één uur op, tenzij ze dan in stille uren valt. Bij de herhaalde kloktijd ontstaat maar één melding. Een offline training telt voor deze servercontrole zodra ze gesynchroniseerd is. De app verstuurt geen inhaalbericht na een gemiste minuut.
+- Het oude dagprogramma draait alleen voor gebruikers zonder persoonlijke planning. Stel voor die route CRON_SECRET in. Voor webpush zijn een geldig abonnement, SUPABASE_SERVICE_ROLE_KEY, NEXT_PUBLIC_VAPID_PUBLIC_KEY en VAPID_PRIVATE_KEY nodig. Een ontbrekende push laat de melding in de app intact.
+- De productiebuild controleert via de publieke GitHub-API of CI en Mobile training op main voor dezelfde commit geslaagd zijn. Bij storing of een mislukte test blijft de vorige versie actief. Controleer beide workflows en start de uitrol na herstel opnieuw. Voor een privérepository moet de statuscontrole eerst worden aangepast.
+- **Snelheid en praktijktest** bewaart alleen lokale tellers. Handmatig gestarte proeven bewaren deelnemernummer, taak, voor- of nameting, aantal tikken, duur, fouten en hulpvragen. Een klik telt ook bij toetsenbordbediening. Elke herhaalde synchronisatiepoging telt apart. Er worden geen statistieken verstuurd.
+- Zie ook [GymPilot](apple/README.md) en [de stand van het verbeterplan](ROADMAP.md).

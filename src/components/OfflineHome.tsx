@@ -1,4 +1,5 @@
 "use client";
+import { markOpen } from "@/lib/quality";
 import { PlanPhotos } from "./PlanPhotos";
 import { displayKg } from "@/lib/units";
 import { useCallback, useEffect, useState } from "react";
@@ -63,6 +64,7 @@ export function OfflineHome() {
         initialGroups: plan ? planGroups(kit, plan, targets) : [],
         initialNotes: "",
       };
+      markOpen();
       remember(data);
       void navigator.storage?.persist?.().catch(() => {});
       const href = "/offline?resume=" + data.sessionId;

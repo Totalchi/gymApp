@@ -57,6 +57,11 @@ const assert = require("node:assert/strict");
     const width = async () =>
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
     await shot("/workout/past/done");
+    const file = await page.locator("a[download='GymApp.gymworkout']").getAttribute("href");
+    const payload = JSON.parse(decodeURIComponent(file.split(",")[1]));
+    assert.deepEqual(Object.keys(payload).sort(), ["id", "seconds", "start"]);
+    assert.equal(payload.id, "past");
+    assert.ok(payload.seconds > 0 && payload.start > 0);
     await tap("Te zwaar");
     await page.getByLabel("Optionele toelichting").fill("Rust nodig");
     await tap("Privé bewaren");

@@ -8,6 +8,7 @@ export type NotificationType =
   | "follow_accepted"
   | "coach_message"
   | "pr"
+  | "reminder_personal"
   | "reminder_trainingday"
   | "reminder_inactive";
 
@@ -37,6 +38,7 @@ export function notificationIcon(type: string): string {
       return "💬";
     case "pr":
       return "🏆";
+    case "reminder_personal":
     case "reminder_trainingday":
       return "📅";
     case "reminder_inactive":
@@ -55,6 +57,7 @@ const TEMPLATES: Record<Lang, Record<string, string>> = {
     follow_accepted: "{actor} heeft je volgverzoek geaccepteerd",
     coach_message: "{actor}: {preview}",
     pr: "🏆 Nieuw record op {exercise}: {e1rm} kg (geschat 1RM)",
+    reminder_personal: "Tijd voor je training. Klaar om te starten?",
     reminder_trainingday: "Vandaag staat {day} op het programma 💪",
     reminder_inactive: "Je trainde al {days} dagen niet — tijd voor een sessie?",
   },
@@ -66,6 +69,7 @@ const TEMPLATES: Record<Lang, Record<string, string>> = {
     follow_accepted: "{actor} accepted your follow request",
     coach_message: "{actor}: {preview}",
     pr: "🏆 New record on {exercise}: {e1rm} kg (estimated 1RM)",
+    reminder_personal: "Time to train. Ready to start?",
     reminder_trainingday: "{day} is on today's program 💪",
     reminder_inactive: "You haven't trained in {days} days — time for a session?",
   },
@@ -98,7 +102,11 @@ export function notificationLink(
   if (type === "pr" && data.exerciseId) {
     return `/exercises/${data.exerciseId}`;
   }
-  if (type === "reminder_trainingday" || type === "reminder_inactive") {
+  if (
+    type === "reminder_personal" ||
+    type === "reminder_trainingday" ||
+    type === "reminder_inactive"
+  ) {
     return "/dashboard";
   }
   return null;

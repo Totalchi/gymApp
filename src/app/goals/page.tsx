@@ -19,12 +19,15 @@ export default async function GoalsPage() {
   } = await supabase.auth.getUser();
   const { t } = await getT();
 
-  const { data: goalsData } = await supabase
-    .from("goals")
-    .select("*")
-    .eq("user_id", user?.id ?? "")
-    .order("created_at", { ascending: false });
-  const goals = (goalsData ?? []) as Goal[];
+  const goals = (await allPages((from, to) =>
+    supabase
+      .from("goals")
+      .select("*")
+      .eq("user_id", user?.id ?? "")
+      .order("created_at", { ascending: false })
+      .order("id")
+      .range(from, to),
+  )) as Goal[];
 
   // Huidig lichaamsgewicht.
   const { data: bw } = await supabase

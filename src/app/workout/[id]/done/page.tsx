@@ -267,6 +267,34 @@ export default async function WorkoutDonePage({
         {validSnapshot(plan) && plan.entries.length ? (
           <PlanReview session={id} week={plan.week} review={compareTargets(plan, thisSets)} />
         ) : null}
+        {session.duration_seconds > 0 && session.duration_seconds <= 86400 && (
+          <details className="card-flat p-4 mt-4 text-left text-sm">
+            <summary className="font-semibold cursor-pointer py-3">
+              {en ? "Apple Health · pilot" : "Apple Gezondheid · proefversie"}
+            </summary>
+            <p className="text-muted">
+              {en
+                ? "Requires the separate GymPilot test app. Open the private file on your iPhone and confirm a strength workout. Only the workout ID, start time and duration are included."
+                : "Vereist de aparte GymPilot-testapp. Open het privébestand op je iPhone en bevestig dat het een krachttraining is. Alleen het trainingsnummer, de starttijd en de duur worden meegenomen."}
+            </p>
+            <a
+              className="btn-ghost inline-flex mt-3"
+              download="GymApp.gymworkout"
+              href={
+                "data:application/octet-stream;charset=utf-8," +
+                encodeURIComponent(
+                  JSON.stringify({
+                    id,
+                    start: Date.parse(session.performed_at) / 1000,
+                    seconds: session.duration_seconds,
+                  }),
+                )
+              }
+            >
+              {en ? "Download for GymPilot" : "Download voor GymPilot"}
+            </a>
+          </details>
+        )}
         <SessionPlan
           session={id}
           title={session.day_name ?? (en ? "My routine" : "Mijn schema")}

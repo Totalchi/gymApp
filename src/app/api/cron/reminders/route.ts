@@ -15,6 +15,7 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
+  if (!secret) return new NextResponse("Not configured", { status: 503 });
   if (secret) {
     if (request.headers.get("authorization") !== `Bearer ${secret}`) {
       return new NextResponse("Unauthorized", { status: 401 });
@@ -54,9 +55,15 @@ export async function GET(request: Request) {
     .from("profiles")
     .select("id, reminders_enabled, lang")
     .in("id", [...subsByUser.keys()]);
+  const { data: custom, error: planError } = await supabase
+    .from("reminder_plans")
+    .select("user_id")
+    .in("user_id", [...subsByUser.keys()]);
+  if (planError) return new NextResponse(null, { status: 503 });
+  const personal = new Set((custom ?? []).map((r) => r.user_id));
   const enabled = new Map<string, Lang>();
   for (const p of profs ?? []) {
-    if (p.reminders_enabled !== false) {
+    if (!personal.has(p.id) && p.reminders_enabled !== false) {
       enabled.set(p.id, p.lang === "en" ? "en" : DEFAULT_LANG);
     }
   }

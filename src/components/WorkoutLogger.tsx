@@ -1,4 +1,5 @@
 "use client";
+import { firstSet } from "@/lib/quality";
 import { FeedbackList } from "./CoachTools";
 import type { Note } from "@/lib/coaching";
 import { usePhotoKit } from "./PlanPhotos";
@@ -1116,6 +1117,15 @@ export function WorkoutLogger({
     }
   }
 
+  const firstMeasured = useRef(false);
+  useEffect(() => {
+    if (firstMeasured.current || !document.querySelector(".logger .set-editor")) return;
+    const frame = requestAnimationFrame(() => {
+      firstMeasured.current = true;
+      firstSet();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [groups]);
   const totalSets = groups.reduce((n, g) => n + g.sets.length, 0);
 
   return (
