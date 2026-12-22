@@ -28,6 +28,10 @@ const assert = require("node:assert/strict");
       );
     }
     await fetch("http://127.0.0.1:55321/quality-mode");
+    for (const path of ["/settings", "/notifications", "/goals"]) {
+      await page.goto(url + path, { waitUntil: "domcontentloaded" });
+      await page.waitForURL(/\/login/);
+    }
     const session = {
       access_token: "local-test-only",
       refresh_token: "fixture",

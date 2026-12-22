@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { isStandard, type Measurement } from "@/lib/measurement";
 import { weeklyCount, type TargetRow } from "@/lib/targets";
 import { gymDay } from "@/lib/training";
@@ -17,13 +18,14 @@ export default async function GoalsPage() {
   const {
     data: { user },
   } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
   const { t } = await getT();
 
   const goals = (await allPages((from, to) =>
     supabase
       .from("goals")
       .select("*")
-      .eq("user_id", user?.id ?? "")
+      .eq("user_id", user.id)
       .order("created_at", { ascending: false })
       .order("id")
       .range(from, to),
@@ -33,7 +35,7 @@ export default async function GoalsPage() {
   const { data: bw } = await supabase
     .from("body_metrics")
     .select("weight")
-    .eq("user_id", user?.id ?? "")
+    .eq("user_id", user.id)
     .not("weight", "is", null)
     .order("measured_at", { ascending: false })
     .limit(1)
@@ -47,7 +49,7 @@ export default async function GoalsPage() {
       .select(
         "session_id,exercise_id, exercise_name, weight, reps, rir, set_type,measurement,session:workout_sessions!inner(performed_at,user_id,completed_at)",
       )
-      .eq("session.user_id", user?.id ?? "")
+      .eq("session.user_id", user.id)
       .eq("completed", true)
       .not("session.completed_at", "is", null)
       .order("id")
@@ -91,13 +93,13 @@ export default async function GoalsPage() {
   const weekly = weeklyCount(targetRows, gymDay(new Date()));
   return (
     <>
-      <Header email={user?.email} />
+      <Header email={user.email} />
       <main className="mx-auto max-w-2xl px-4 py-8">
         <h1 className="mb-1 text-3xl font-bold">{t("goals.title")}</h1>
         <p className="mb-6 text-muted">{t("goals.subtitle")}</p>
 
         <GoalForm
-          key={user?.id}
+          key={user.id}
           exercises={loggedExercises}
           initial={goals}
           currentBw={currentBw}

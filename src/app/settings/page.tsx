@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { FieldTest } from "@/components/FieldTest";
 import { createClient } from "@/lib/supabase/server";
 import { Header } from "@/components/Header";
@@ -9,19 +10,20 @@ export default async function SettingsPage() {
   const {
     data: { user },
   } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
   const { t, lang } = await getT();
 
   const { data: profile } = await supabase
     .from("profiles")
     .select("display_name, weight_unit, username, bio, legacy_kg_confirmed")
-    .eq("id", user?.id ?? "")
+    .eq("id", user.id)
     .maybeSingle();
 
   const unit = profile?.weight_unit === "lb" && profile?.legacy_kg_confirmed ? "lb" : "kg";
 
   return (
     <>
-      <Header email={user?.email} />
+      <Header email={user.email} />
       <main className="mx-auto max-w-lg px-4 py-8">
         <h1 className="mb-6 text-3xl font-bold">{t("set.title")}</h1>
 
