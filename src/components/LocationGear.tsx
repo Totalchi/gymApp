@@ -19,15 +19,17 @@ const names = [
   "Foamroller",
   "Overige",
 ];
-export function useGear() {
+export function useGear(isolated = false) {
   const [gear, setGear] = useState(initialGear);
   useEffect(() => {
+    if (isolated) return;
     try {
       setGear(readGear(localStorage.getItem(key())));
     } catch {}
-  }, []);
+  }, [isolated]);
   function save(data: Gear) {
     setGear(data);
+    if (isolated) return;
     try {
       localStorage.setItem(key(), JSON.stringify(data));
     } catch {}

@@ -78,15 +78,23 @@ const assert = require("node:assert/strict");
     await page.getByText("Videofeedback · Pilot").click();
     await page.getByLabel("Oefening voor video").selectOption("ex0");
     await page.getByLabel("Ontvanger van video").selectOption("mentor");
-    await page.locator('input[accept^="video"]').setInputFiles({
-      name: "test.mp4",
+    const upload = page.getByLabel("Video kiezen");
+    await upload.setInputFiles({
+      name: "broken.mp4",
       mimeType: "video/mp4",
-      buffer: Buffer.from("only-a-local-fixture"),
+      buffer: Buffer.from("invalid"),
     });
+    await page.getByText(/kan dit fragment niet afspelen/).waitFor();
+    assert.ok(await page.getByRole("button", { name: "Video delen met Milan" }).isDisabled());
+    await upload.setInputFiles(await require("./clip.cjs")(page));
+    await page.getByLabel("Videovoorbeeld").waitFor();
     await tap("Video delen met Milan");
     await page.getByText("Video verwijderen", { exact: true }).waitFor({ state: "attached" });
     if (!(await page.getByText("Video verwijderen", { exact: true }).isVisible()))
       await page.getByText("Videofeedback · Pilot").click();
+    await tap("Video bekijken");
+    await page.waitForFunction(() => document.querySelector("video")?.videoWidth === 96);
+    await tap("Video sluiten");
     await tap("Video verwijderen");
     await page.getByText("Video verwijderen", { exact: true }).waitFor({ state: "detached" });
     await width();

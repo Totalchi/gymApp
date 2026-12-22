@@ -21,3 +21,4 @@ node tests/browser/library.cjs
 node tests/browser/transfer.cjs
 node tests/browser/coaching.cjs
 node tests/browser/quality.cjs
+node tests/browser/public.cjs

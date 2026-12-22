@@ -90,6 +90,9 @@ export default async function SettingsPage() {
         </SaveProfile>
 
         <p className="mt-4 text-xs text-faint">{t("set.langInHeader")}</p>
+        <a href="/test" className="block card-flat mt-5 p-4 text-primary font-bold">
+          {lang === "en" ? "Try the public test (Dutch)" : "Deelbare praktijktest zonder account"} →
+        </a>
         <FieldTest en={lang === "en"} />
       </main>
     </>

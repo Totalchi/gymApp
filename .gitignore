@@ -35,3 +35,6 @@ yarn-error.log*
 /apple/*.xcodeproj/
 /apple/*Info.plist
 /apple/GymPilot.entitlements
+
+/apple/artifacts/
+/apple/local.yml.*

@@ -24,7 +24,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Prepare isolated browser tests
         run: |
-          npm install --prefix "$RUNNER_TEMP/browser" --no-audit --no-fund playwright@1.56.1
+          npm install --prefix "$RUNNER_TEMP/browser" --no-audit --no-fund playwright@1.56.1 axe-core@4.10.3
           echo "NODE_PATH=$RUNNER_TEMP/browser/node_modules" >> "$GITHUB_ENV"
           if command -v google-chrome >/dev/null; then
             echo "GYM_CHROMIUM_PATH=$(command -v google-chrome)" >> "$GITHUB_ENV"

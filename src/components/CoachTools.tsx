@@ -1,4 +1,5 @@
 "use client";
+import { ClipPreview } from "./ClipPreview";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, ChevronDown, LockKeyhole, MessageCircle } from "lucide-react";
@@ -504,6 +505,25 @@ function Player({ clip, en }: { clip: Clip; en: boolean }) {
     },
     [url],
   );
+  useEffect(() => {
+    if (!url) return;
+    const expire = () => {
+      if (Date.parse(clip.expires_at) <= Date.now()) {
+        setUrl("");
+        setError(true);
+      }
+    };
+    const timer = setTimeout(expire, Math.max(0, Date.parse(clip.expires_at) - Date.now()));
+    const hide = () => {
+      if (document.hidden) setUrl("");
+      else expire();
+    };
+    document.addEventListener("visibilitychange", hide);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", hide);
+    };
+  }, [url, clip.expires_at]);
   async function play() {
     const { data } = await createClient()
       .from("coach_clips")
@@ -514,13 +534,26 @@ function Player({ clip, en }: { clip: Clip; en: boolean }) {
       setError(true);
       return;
     }
+    setError(false);
     const buffer = Uint8Array.from(atob(data.content), (c) => c.charCodeAt(0));
     setUrl(URL.createObjectURL(new Blob([buffer], { type: data.mime })));
   }
   return (
     <div>
       {url ? (
-        <video className="max-h-80 w-full" controls playsInline src={url} />
+        <>
+          <video
+            aria-label={en ? "Shared clip" : "Gedeeld fragment"}
+            className="max-h-80 w-full"
+            controls
+            playsInline
+            src={url}
+            onError={() => setError(true)}
+          />
+          <button type="button" className="min-h-11 text-primary" onClick={() => setUrl("")}>
+            {en ? "Close video" : "Video sluiten"}
+          </button>
+        </>
       ) : (
         <button type="button" onClick={play} className="min-h-11 font-semibold text-primary">
           {en ? "Watch video" : "Video bekijken"}
@@ -546,6 +579,7 @@ export function Videos({
   view?: boolean;
 }) {
   const { run, busy, alert } = useWrite(en, false);
+  const [playable, ready] = useState(false);
   const [clips, setClips] = useState(initialClips);
   const [recipient, setRecipient] = useState(""),
     [item, setItem] = useState(""),
@@ -623,11 +657,14 @@ export function Videos({
             ))}
           </select>
           <input
+            aria-label={en ? "Choose video" : "Video kiezen"}
+            disabled={busy}
             key={clips.length}
             type="file"
             className="w-full min-h-11"
             accept="video/mp4,video/quicktime,video/webm"
             onChange={(e) => {
+              ready(false);
               const f = e.target.files?.[0];
               setFile(undefined);
               setWarning("");
@@ -645,13 +682,14 @@ export function Videos({
               setFile(f);
             }}
           />
+          {file && <ClipPreview file={file} en={en} onReady={ready} />}
           <button
             type="button"
             className="btn-primary w-full"
-            disabled={!file || !item || !selected || busy}
+            disabled={!file || !item || !selected || busy || !playable}
             onClick={() =>
               run(async () => {
-                if (!file || !selected) return;
+                if (!file || !selected || !playable) return;
                 const content = await new Promise<string>((resolve, reject) => {
                   const reader = new FileReader();
                   reader.onload = () => resolve(String(reader.result).split(",")[1]);

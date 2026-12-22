@@ -276,3 +276,10 @@ Voer na coaching de [migratie voor persoonlijke herinneringen](supabase/migratio
 - De productiebuild controleert via de publieke GitHub-API of CI en Mobile training op main voor dezelfde commit geslaagd zijn. Bij storing of een mislukte test blijft de vorige versie actief. Controleer beide workflows en start de uitrol na herstel opnieuw. Voor een privérepository moet de statuscontrole eerst worden aangepast.
 - **Snelheid en praktijktest** bewaart alleen lokale tellers. Handmatig gestarte proeven bewaren deelnemernummer, taak, voor- of nameting, aantal tikken, duur, fouten en hulpvragen. Een klik telt ook bij toetsenbordbediening. Elke herhaalde synchronisatiepoging telt apart. Er worden geen statistieken verstuurd.
 - Zie ook [GymPilot](apple/README.md) en [de stand van het verbeterplan](ROADMAP.md).
+
+
+## GymApp laten testen
+
+[Deel deze testlink](https://gymtotalchi.vercel.app/test) met sporters. Open hem eerst online in een gewone browsertab. Deelnemers oefenen met voorbeeldsets, wisselen een oefening, proberen offline te hervatten en kunnen een lokaal videofragment bekijken en verwijderen. Een account is overbodig. De test bewaart de resultaten in het tabblad tot je ze wist of het tabblad sluit. Via **Deel resultaat** kan de deelnemer de metingen als tekst terugsturen. Er is geen automatische inzending. De video blijft op het toestel.
+
+De [installatiehandleiding voor GymPilot](apple/README.md) beschrijft de aparte iPhone- en Watch-proef. Zie ook het [testplan](ROADMAP.md).

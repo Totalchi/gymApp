@@ -1,6 +1,6 @@
 # GymApp · Voortgang van het verbeterplan
 
-**55 gebouwd · 6 gedeeltelijk · 0 onaangeroerd**
+**55 gebouwd · 6 voorbereid voor praktijktests**
 
 De nummers volgen het rapport van 20 december 2026. Gebouwd betekent dat de functie in deze versie zit. De mobiele controles gebruiken Chromium en een gesimuleerde server. Tests met sporters en fysieke Apple-toestellen staan apart.
 
@@ -71,7 +71,7 @@ De nummers volgen het rapport van 20 december 2026. Gebouwd betekent dat de func
 | 22 | Geef aan of gewicht per hand geldt | Gebouwd | Per hand telt dubbel, samen telt één keer. Je ziet de berekening en de app hergebruikt de vorige meetwijze per oefening en set. Offline gebruikt ze de gedownloade en nog te versturen trainingen. |
 | 23 | Bewaar het werkelijke aantal schijven | Gebouwd | Beperk het aantal paren per maat. De calculator kiest het hoogst haalbare gewicht tot aan het doel. |
 | 24 | Maak een schema van een geslaagde vrije training | Gebouwd | Maak vanuit een afgeronde training een schema. Kies oefeningen, sets en herhalingen. Gewichten, vinkjes en notities blijven bij de training. |
-| 25 | Vergroot vaak gebruikte tikvlakken | Gedeeltelijk | Grotere tikvlakken en herschikking bij smalle invoervelden. Getest met vergrote tekst op 320 pixels. VoiceOver en het echte iPhone-toetsenbord staan nog open. |
+| 25 | Vergroot vaak gebruikte tikvlakken | Voorbereid | Grotere knoppen en invoervelden, toetsenbordfocus in de oefeningkiezer, controles op smalle schermen met grote tekst en automatische toegankelijkheidscontrole. Test VoiceOver en de toetsenbordweergave op een iPhone. |
 | 26 | Maak de schemabouwer zonder slepen bruikbaar | Gebouwd | Gebruik Omhoog en Omlaag voor dagen en oefeningen. Bij een opslagfout wordt de oude volgorde hersteld. Een praktijktest met VoiceOver blijft open. |
 
 ## 3 · Planning en vooruitgang
@@ -108,13 +108,13 @@ De nummers volgen het rapport van 20 december 2026. Gebouwd betekent dat de func
 | 49 | Koppel feedback aan een oefening of set | Gebouwd | Geef feedback bij de oorspronkelijke oefening of set. De sporter kan die bij de volgende online training teruglezen. |
 | 50 | Toon de wijzigingen van een coach | Gebouwd | Bekijk de oude en nieuwe opdracht met wijzigingsdatum op Vandaag en in het schema. |
 | 51 | Maak delen per onderdeel inzichtelijk | Gebouwd | Bekijk de deelinstellingen vanuit het perspectief van de ontvanger. Metingen en gemarkeerde foto’s hebben aparte toestemming per coach. |
-| 52 | Probeer videofeedback met een kleine groep | Gedeeltelijk | Eén optioneel fragment van maximaal 3 MB per oefening voor één coach, met verwijderknop en zeven dagen toegang. De praktijktest met een groep moet nog plaatsvinden. |
+| 52 | Probeer videofeedback met een kleine groep | Voorbereid | De [testlink](https://gymtotalchi.vercel.app/test) bevat een optioneel lokaal videovoorbeeld. Controleer daarna met een sporter en coach in eigen accounts of één gekozen coach het fragment kan openen en na verwijdering geen toegang meer heeft. Gebruik met toestemming één kort fragment van maximaal 3 MB. Toegang vervalt na zeven dagen. |
 | 53 | Laat gebruikers het menu vereenvoudigen | Gebouwd | Pas Meer per account op dit toestel aan. Zet onderdelen vast, verberg ze en herstel het standaardmenu. Account en instellingen blijven bereikbaar. |
 | 54 | Maak herinneringen persoonlijk | Gebouwd | Eigen dagen, tijd in Brussel en stille uren. De server slaat al afgeronde en gesynchroniseerde dagen over. Zomer- en wintertijd zijn getest. Aflevering op een fysieke telefoon is nog niet bevestigd. |
 | 55 | Laat voeding gisteren corrigeren | Gebouwd | Kies in Voeding een eerdere datum en bewerk dezelfde dagregistratie. |
 | 56 | Toon meerdere lichaamsmetingen als trend | Gebouwd | Kies een lichaamsmeting en periode of vergelijk twee eigen foto's. Een actieve coach krijgt alleen toegang tot foto's die je expliciet deelt. |
-| 57 | Test met vijf sporters in een echte fitnesszaal | Gedeeltelijk | De testmodus registreert tijd en tikken en biedt handmatige invoer van fouten en hulpvragen, per taak en voor of na de wijziging. Nog geen vijf echte deelnemers. |
+| 57 | Test met vijf sporters in een echte fitnesszaal | Voorbereid | Deel de [testlink](https://gymtotalchi.vercel.app/test) met vijf sporters en laat ze zelfstandig de opdrachten doen. Vraag het tekstresultaat na afloop. Vergelijk per opdracht het aantal geslaagde pogingen zonder hulp, de mediane tijd, tikken en fouten. Tel online hervattingen apart. Er zijn nog geen deelnemersresultaten. |
 | 58 | Meet snelheid zonder trainingsinhoud te verzamelen | Gebouwd | Vrijwillige lokale tellers voor de gemiddelde tijd tot de eerste bewerkbare set en het aandeel mislukte uploadpogingen. De statistieken blijven in de browser. |
-| 59 | Probeer een rusttimer op het vergrendelscherm | Gedeeltelijk | GymPilot bevat een aparte rusttimer met ActivityKit. Pauzeren en hervatten gebeurt in de app. Vergrendelen en hervatten op een echte iPhone is nog te testen. |
-| 60 | Koppel afgeronde trainingen aan Apple Gezondheid | Gedeeltelijk | Optionele bestandsoverdracht naar GymPilot met HealthKit-schrijfrecht en een vaste sleutel tegen dubbels. Toestemming intrekken en opnieuw invoeren op een fysieke iPhone zijn nog te testen. |
-| 61 | Onderzoek zelfstandig loggen op Apple Watch | Gedeeltelijk | De Watch-proef bewaart bench press, gewicht, herhalingen en rusttijd offline. De telefoon ontvangt een afzonderlijk logboek en exporteert CSV. Testen op een gekoppeld horloge staat nog open. |
+| 59 | Probeer een rusttimer op het vergrendelscherm | Voorbereid | Kopieer een lopende rusttijd naar GymPilot en pauzeer of hervat via ActivityKit op het vergrendelscherm. Controle op een iPhone staat open. |
+| 60 | Koppel afgeronde trainingen aan Apple Gezondheid | Voorbereid | GymPilot vraagt alleen schrijfrecht na bevestiging. Automatische tests voor geweigerde of ingetrokken rechten en dubbele invoer. Controleer ook de echte toestemmingsdialoog en opslag in Gezondheid. |
+| 61 | Onderzoek zelfstandig loggen op Apple Watch | Voorbereid | GymWatch bewaart bench press, gewicht, herhalingen en rusttijd offline. De iPhone ontvangt een logboek met CSV-export. Test overdracht na verbindingsverlies met gekoppelde toestellen. |

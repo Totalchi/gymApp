@@ -26,6 +26,7 @@ export function BottomNav() {
   if (
     pathname === "/" ||
     pathname === "/offline" ||
+    pathname === "/test" ||
     pathname === "/forgot" ||
     pathname === "/reset" ||
     pathname.startsWith("/login") ||

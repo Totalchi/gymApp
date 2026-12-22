@@ -710,6 +710,12 @@ export function WorkoutLogger({
     } catch {}
   }
   const [restLeft, setRestLeft] = useState<number | null>(null); // null = geen timer
+  const [pilot, setPilot] = useState(false);
+  useEffect(() => {
+    try {
+      setPilot(localStorage.getItem("gym-pilot-timer") === "yes");
+    } catch {}
+  }, []);
   const [restPaused, setRestPaused] = useState(false);
   const endsAtRef = useRef<number | null>(null); // tijdstip (ms) waarop de rust om is
   const pausedLeftRef = useRef<number | null>(null);
@@ -1133,8 +1139,12 @@ export function WorkoutLogger({
       className="logger flex min-h-0 flex-1 flex-col"
       style={{ paddingTop: "env(safe-area-inset-top)" }}
     >
+      <p className="sr-only" role="status" aria-atomic="true">
+        {en ? "Sets completed" : "Sets klaar"} {completedCount} / {totalSets} ·{" "}
+        {restLeft === 0 ? (en ? "Rest over" : "Rust voorbij") : ""}
+      </p>
       <div className="border-b border-line bg-surface">
-        <div className="mx-auto flex max-w-3xl items-center gap-2 px-3 py-2">
+        <div className="log-head mx-auto flex max-w-3xl items-center gap-2 px-3 py-2">
           <Link
             className="grid size-11 shrink-0 place-items-center rounded-xl bg-surface2"
             prefetch={false}
@@ -1153,7 +1163,7 @@ export function WorkoutLogger({
             <h1 className="truncate text-lg font-bold">{dayName}</h1>
             <button
               type="button"
-              className={`flex items-center gap-1 text-xs ${sync === "retry" ? "text-danger" : "text-muted"}`}
+              className={`min-h-11 flex items-center gap-1 text-xs ${sync === "retry" ? "text-danger" : "text-muted"}`}
               onClick={flush}
             >
               {disconnected || local ? (
@@ -1282,6 +1292,20 @@ export function WorkoutLogger({
                     }}
                   />
                 )}
+                <label className="flex min-h-11 items-center gap-3 text-sm">
+                  <input
+                    type="checkbox"
+                    className="size-5"
+                    checked={pilot}
+                    onChange={(e) => {
+                      setPilot(e.target.checked);
+                      try {
+                        localStorage.setItem("gym-pilot-timer", e.target.checked ? "yes" : "no");
+                      } catch {}
+                    }}
+                  />
+                  {en ? "GymPilot installed" : "GymPilot geïnstalleerd"}
+                </label>
                 {(["sound", "vibrate"] as const).map((k) => (
                   <label key={k} className="flex min-h-11 items-center gap-3 text-sm">
                     <input
@@ -1342,7 +1366,7 @@ export function WorkoutLogger({
                     Superset {g.superset} · {t("log.round")}
                   </strong>
                   {!editing && (
-                    <label className="flex min-h-8 items-center gap-1">
+                    <label className="flex min-h-11 items-center gap-1">
                       <input
                         className="size-4"
                         type="checkbox"
@@ -1588,8 +1612,12 @@ export function WorkoutLogger({
               <Timer size={18} />
               {fmtTime(restLeft)}
             </span>
-            <button onClick={() => adjustRest(-15)}>−15</button>
-            <button onClick={() => adjustRest(15)}>+15</button>
+            <button onClick={() => adjustRest(-15)}>
+              −15<span className="sr-only">{en ? " seconds" : " seconden rust"}</span>
+            </button>
+            <button onClick={() => adjustRest(15)}>
+              +15<span className="sr-only">{en ? " seconds" : " seconden rust"}</span>
+            </button>
             <button
               onClick={restPaused ? resumeRest : pauseRest}
               aria-label={t(restPaused ? "wk.resume" : "wk.pause")}
@@ -1597,6 +1625,18 @@ export function WorkoutLogger({
               {restPaused ? <Play size={16} /> : <Pause size={16} />}
             </button>
             <button onClick={stopRest}>{t("wk.skip")}</button>
+            {pilot && !restPaused && restLeft > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const until = endsAtRef.current;
+                  if (until && until > Date.now())
+                    location.assign("gympilot://rest?until=" + Math.ceil(until / 1000));
+                }}
+              >
+                {en ? "Copy to GymPilot" : "Kopieer naar GymPilot"}
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -1610,7 +1650,7 @@ export function WorkoutLogger({
             style={{ width: totalSets ? (100 * completedCount) / totalSets + "%" : "0%" }}
           />
         </div>
-        <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3">
+        <div className="log-bottom mx-auto flex max-w-3xl items-center gap-3 px-4 py-3">
           <div className="min-w-0 flex-1 tabular-nums">
             <div className="flex items-center gap-2 text-lg font-bold">
               {fmtTime(elapsed)}{" "}

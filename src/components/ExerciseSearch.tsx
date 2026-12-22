@@ -15,7 +15,7 @@ import { useGear, LocationGear } from "./LocationGear";
 export function useExerciseSearch(refreshKey = 0, compact = false, initialMuscle = "", kit?: Kit) {
   const t = useT();
   const en = useLang() === "en";
-  const { gear: profile, save } = useGear();
+  const { gear: profile, save } = useGear(kit?.owner === "public-test");
   const available = profile[profile.place];
   const [labels, setLabels] = useState(new Map<string, string>());
   const [aliasError, setAliasError] = useState(false);

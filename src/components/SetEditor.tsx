@@ -380,7 +380,7 @@ export function SetEditor({
                               : "hulp"
                             : ""}
                       </span>
-                      <label className="relative flex min-h-9 items-center gap-0.5 rounded-lg px-1 text-primary focus-within:outline">
+                      <label className="relative flex min-h-11 min-w-11 items-center gap-0.5 rounded-lg px-1 text-primary focus-within:outline">
                         ±{step}
                         <ChevronDown size={13} />
                         <select
@@ -534,7 +534,7 @@ export function SetEditor({
                     value={row.rir}
                     onChange={(e) => edit({ rir: e.target.value })}
                     placeholder="–"
-                    className="h-full w-9 text-center text-base font-semibold text-fg"
+                    className="h-full w-11 text-center text-base font-semibold text-fg"
                   />
                 </label>
               )}
@@ -637,10 +637,10 @@ export function SetEditor({
           })}
         </div>
       )}
-      <div className="flex items-center gap-1.5 pt-1">
+      <div className="flex flex-wrap items-center gap-1.5 pt-1">
         <button
           type="button"
-          className="flex min-h-11 flex-1 items-center justify-center gap-1 rounded-xl bg-primary/10 text-sm font-semibold text-primary"
+          className="flex min-h-11 min-w-28 flex-1 items-center justify-center gap-1 rounded-xl bg-primary/10 text-sm font-semibold text-primary"
           onClick={() => {
             onAdd();
             show(rows.length);

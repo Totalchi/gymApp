@@ -69,6 +69,14 @@ const assert = require("node:assert/strict");
     await page.getByText("Stop en wis tellers").waitFor();
     await tap("Start test");
     await shot("/workout/live");
+    await page.locator(".set-editor").first().waitFor();
+    await page.addScriptTag({ path: require.resolve("axe-core/axe.min.js") });
+    const accessibility = await page.evaluate(async () =>
+      (await window.axe.run(document.querySelector(".logger"))).violations
+        .filter((v) => ["serious", "critical"].includes(v.impact))
+        .map((v) => [v.id, v.nodes.map((n) => n.target)]),
+    );
+    assert.deepEqual(accessibility, []);
     await page.addStyleTag({ content: "html{font-size:20px!important}" });
     await page.locator(".set-editor").first().waitFor();
     await page.locator(".step-field input").first().focus();

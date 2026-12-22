@@ -47,6 +47,7 @@ export function AppUpdater() {
     };
   }, []);
 
+  if (path === "/test") return null;
   const access = path !== "/dashboard" ? <OfflineAccess /> : null;
   if (!updateReady || path === "/offline") return access;
 

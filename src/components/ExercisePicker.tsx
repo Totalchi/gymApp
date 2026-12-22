@@ -6,7 +6,7 @@ import { alternatives } from "@/lib/gear";
 import type { Kit } from "@/lib/offlineTraining";
 import { setPresets } from "@/lib/setEntry";
 import { Dumbbell, Plus, Check } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import Image from "next/image";
 import { useExerciseSearch } from "./ExerciseSearch";
 import { addExerciseToDay } from "@/app/routines/actions";
@@ -34,6 +34,37 @@ export function ExercisePicker({
 }) {
   const { filters, results, footer, favoriteButton, available, showSuggestions } =
     useExerciseSearch(0, true, "", kit);
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const dialog = panel.current;
+    const previous = document.activeElement;
+    dialog?.focus({ preventScroll: true });
+    function wrap(event: KeyboardEvent) {
+      if (event.key !== "Tab" || !dialog) return;
+      const items = Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          "button:not(:disabled),input:not(:disabled),a[href],select:not(:disabled),summary",
+        ),
+      ).filter((el) => el.offsetWidth > 0);
+      if (!items.length) return;
+      if (
+        event.shiftKey &&
+        (document.activeElement === items[0] || document.activeElement === dialog)
+      ) {
+        event.preventDefault();
+        items.at(-1)?.focus();
+      } else if (!event.shiftKey && document.activeElement === items.at(-1)) {
+        event.preventDefault();
+        items[0].focus();
+      }
+    }
+    document.addEventListener("keydown", wrap);
+    return () => {
+      document.removeEventListener("keydown", wrap);
+      if (previous instanceof HTMLElement && previous.isConnected)
+        previous.focus({ preventScroll: true });
+    };
+  }, []);
   const [catalog, setCatalog] = useState<Exercise[]>([]);
   useEffect(() => {
     if (!replacing || kit) return;
@@ -100,6 +131,8 @@ export function ExercisePicker({
       onClick={onClose}
     >
       <div
+        ref={panel}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={t("ex.chooseExercise")}
@@ -112,7 +145,7 @@ export function ExercisePicker({
             <h3 className="text-lg font-semibold">{t("ex.chooseExercise")}</h3>
             <button
               onClick={onClose}
-              className="rounded-lg px-3 py-1.5 text-sm text-muted hover:bg-surface2"
+              className="min-h-11 rounded-lg px-3 py-1.5 text-sm text-muted hover:bg-surface2"
             >
               {t("common.done")}
             </button>
