@@ -1,4 +1,5 @@
 import ActivityKit
+import AppIntents
 import WidgetKit
 import SwiftUI
 
@@ -19,6 +20,13 @@ struct Remaining: View {
             HStack {
                 Label(c.state.paused == nil ? "Rust" : "Gepauzeerd", systemImage: "timer")
                 Spacer()
+                if c.state.paused != nil || !c.isStale {
+                    Button(intent: ToggleRest(c.activityID)) {
+                        Image(systemName: c.state.paused == nil ? "pause.fill" : "play.fill")
+                            .frame(width: 44, height: 44)
+                    }.buttonStyle(.plain)
+                     .accessibilityLabel(c.state.paused == nil ? "Pauzeer rust" : "Hervat rust")
+                }
                 Remaining(state: c.state).font(.title.bold()).frame(width: 105)
             }.padding().activityBackgroundTint(.black).foregroundStyle(.white)
         } dynamicIsland: { c in

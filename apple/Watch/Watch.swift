@@ -47,6 +47,17 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
         save(next)
         flush()
     }
+    #if DEBUG && targetEnvironment(simulator)
+    func simulatorTest() {
+        add(Lift(reps: 8, kg: 55))
+        guard notes.draft.sets.last == Lift(reps: 8, kg: 55), notes.deadline != nil else { return }
+        finish()
+        let disk = try! JSONDecoder().decode(Notebook.self, from: Data(contentsOf: file))
+        precondition(disk.pending.last?.sets.last?.reps == 8 && disk.draft.sets.isEmpty)
+        try! "Watch launched, logging, rest and offline queue persisted".write(
+            to: URL.documentsDirectory.appending(path: "gym-result.txt"), atomically: true, encoding: .utf8)
+    }
+    #endif
     func flush() {
         let session = WCSession.default
         guard session.activationState == .activated else { return }
@@ -98,6 +109,13 @@ final class WatchStore: NSObject, ObservableObject, WCSessionDelegate {
                     Button("Verstuur (\(store.notes.pending.count))") { store.flush() }
                 }
                 if !store.warning.isEmpty { Text(store.warning) }
+            }
+            .task {
+                #if DEBUG && targetEnvironment(simulator)
+                if ProcessInfo.processInfo.arguments.contains("--gym-smoke") {
+                    store.simulatorTest()
+                }
+                #endif
             }
         }
     }

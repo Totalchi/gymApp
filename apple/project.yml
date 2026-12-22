@@ -29,6 +29,9 @@ targets:
         NSSupportsLiveActivities: true
         NSHealthUpdateUsageDescription: Bewaar uitsluitend de krachttraining die je zelf bevestigt.
         NSHealthShareUsageDescription: GymPilot vraagt geen leestoegang tot je gezondheidsgegevens.
+        CFBundleURLTypes:
+          - CFBundleURLName: be.totalchi.gympilot.timer
+            CFBundleURLSchemes: [gympilot]
         CFBundleDocumentTypes:
           - CFBundleTypeName: GymApp
             LSHandlerRank: Owner

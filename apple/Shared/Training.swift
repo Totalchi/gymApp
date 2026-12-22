@@ -48,3 +48,25 @@ struct Archive: Codable {
         return true
     }
 }
+
+
+enum HealthDecision: Equatable {
+    case deny, duplicate, write
+    static func evaluate(_ f: Finished, authorized: Bool, alreadyWritten: Bool) -> Self {
+        guard authorized && f.valid else { return .deny }
+        return alreadyWritten ? .duplicate : .write
+    }
+}
+
+enum RestLink {
+    static func deadline(_ url: URL, now: Date) -> Date? {
+        guard let c = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              c.scheme == "gympilot", c.host == "rest", c.path.isEmpty, c.port == nil,
+              c.user == nil, c.password == nil, c.fragment == nil,
+              c.queryItems?.count == 1, let q = c.queryItems?.first, q.name == "until",
+              let raw = q.value, let seconds = Int(raw) else { return nil }
+        let end = Date(timeIntervalSince1970: Double(seconds))
+        guard end > now, end.timeIntervalSince(now) <= 3600 else { return nil }
+        return end
+    }
+}

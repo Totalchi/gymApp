@@ -12,13 +12,20 @@ import UniformTypeIdentifiers
     private var activity: Activity<Rest>? = Activity<Rest>.activities.first
 
     init() { rest = activity?.content.state }
+    func refresh() {
+        activity = Activity<Rest>.activities.first
+        rest = activity?.content.state
+    }
     func start(_ seconds: Int) async {
+        await start(until: Date().addingTimeInterval(Double(seconds)))
+    }
+    func start(until deadline: Date) async {
         await stop()
         guard ActivityAuthorizationInfo().areActivitiesEnabled else {
             notice = "Schakel liveactiviteiten in voor GymPilot."
             return
         }
-        let state = Rest.ContentState(deadline: Date().addingTimeInterval(Double(seconds)))
+        let state = Rest.ContentState(deadline: deadline)
         do {
             activity = try Activity<Rest>.request(attributes: Rest(),
               content: ActivityContent(state: state, staleDate: state.deadline))
@@ -26,18 +33,21 @@ import UniformTypeIdentifiers
         } catch { notice = "Kon geen timer starten." }
     }
     func toggle() async {
-        guard var value = rest, value.left > 0 else { return }
-        if let n = value.paused {
-            value.deadline = Date().addingTimeInterval(Double(n))
-            value.paused = nil
-        } else { value.paused = value.left }
-        rest = value
-        await activity?.update(ActivityContent(state: value, staleDate: value.paused == nil ? value.deadline : nil))
+        guard let activity else { return }
+        rest = await Rest.change(activity)
     }
     func stop() async {
         for a in Activity<Rest>.activities { await a.end(nil, dismissalPolicy: .immediate) }
         activity = nil
         rest = nil
+    }
+    func open(_ url: URL) async {
+        if url.isFileURL { load(url); return }
+        guard let end = RestLink.deadline(url, now: Date()) else {
+            notice = "De timer is verlopen of de link is ongeldig."
+            return
+        }
+        await start(until: end)
     }
     func load(_ file: URL) {
         incoming = nil
@@ -63,13 +73,15 @@ import UniformTypeIdentifiers
         let type = HKObjectType.workoutType()
         do {
             try await store.requestAuthorization(toShare: [type], read: [])
-            guard store.authorizationStatus(for: type) == .sharingAuthorized else {
+            switch HealthDecision.evaluate(f, authorized: store.authorizationStatus(for: type) == .sharingAuthorized,
+                                        alreadyWritten: UserDefaults.standard.bool(forKey: f.syncID)) {
+            case .deny:
                 notice = "Geen toestemming. Controleer Gezondheid en probeer opnieuw."
                 return
-            }
-            guard !UserDefaults.standard.bool(forKey: f.syncID) else {
+            case .duplicate:
                 notice = "Deze training is al geëxporteerd."
                 return
+            case .write: break
             }
             let config = HKWorkoutConfiguration()
             config.activityType = .traditionalStrengthTraining
@@ -114,6 +126,7 @@ struct CSV: FileDocument {
 }
 
 @main struct GymPilotApp: App {
+    @Environment(\.scenePhase) private var phase
     @StateObject private var pilot = Pilot()
     @StateObject private var inbox = Inbox()
     var body: some Scene {
@@ -148,7 +161,50 @@ struct CSV: FileDocument {
                         if !inbox.notice.isEmpty { Text(inbox.notice) }
                     }
                 }.navigationTitle("GymApp Pilot")
-            }.onOpenURL { url in pilot.load(url) }
+            }.onOpenURL { url in Task { await pilot.open(url) } }
+             .onChange(of: phase) { _, value in if value == .active { pilot.refresh() } }
+             .task {
+                 #if DEBUG && targetEnvironment(simulator)
+                 if ProcessInfo.processInfo.arguments.contains("--gym-smoke") {
+                     await pilot.simulatorTest()
+                 }
+                 #endif
+             }
         }
     }
 }
+
+#if DEBUG && targetEnvironment(simulator)
+extension Pilot {
+    func simulatorTest() async {
+        let base = Date()
+        var state = Rest.ContentState(deadline: base.addingTimeInterval(90))
+        state.toggle(at: base.addingTimeInterval(10))
+        precondition(state.remaining(at: base.addingTimeInterval(110)) == 80)
+        state.toggle(at: base.addingTimeInterval(110))
+        precondition(state.remaining(at: base.addingTimeInterval(190)) == 0)
+        let file = URL.documentsDirectory.appending(path: "sample.gymworkout")
+        let data = Finished(id: UUID(), start: 1700000000, seconds: 900)
+        try! JSONEncoder().encode(data).write(to: file)
+        load(file)
+        precondition(incoming?.syncID == data.syncID)
+        try! Data("{}".utf8).write(to: file)
+        load(file)
+        precondition(incoming == nil)
+        try? FileManager.default.removeItem(at: file)
+        let link = URL(string: "gympilot://rest?until=\(Int(Date().timeIntervalSince1970)+90)")!
+        await open(link)
+        var live = "ActivityKit unavailable on simulator"
+        if rest != nil {
+            await toggle()
+            precondition(rest?.paused != nil)
+            await toggle()
+            precondition(rest?.paused == nil && (rest?.left ?? 0) > 0)
+            await stop()
+            live = "Live Activity start, pause, resume, stop passed"
+        }
+        let result = "iOS launched, timer transitions and workout import passed. " + live
+        try! result.write(to: URL.documentsDirectory.appending(path: "gym-result.txt"), atomically: true, encoding: .utf8)
+    }
+}
+#endif
