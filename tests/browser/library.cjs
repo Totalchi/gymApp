@@ -68,7 +68,7 @@ const assert = require("node:assert/strict");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
     await page.locator('a[href="/stats?range=3m"]').first().click();
     await page.waitForURL(/range=3m/);
-    await page.locator('a[aria-current="page"][href="/stats?range=3m"]').waitFor();
+    await page.locator('a[aria-current="page"][href="/stats?range=3m"]').last().waitFor();
     assert.deepEqual(issues, []);
     console.log("Personal exercise search and training overview verified");
   } finally {

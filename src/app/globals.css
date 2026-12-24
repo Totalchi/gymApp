@@ -410,7 +410,7 @@ main h1 {
     background: color-mix(in srgb, var(--c-primary) 14%, transparent);
     color: var(--c-primary);
   }
-  .app-rail nav a:nth-child(7) {
+  .app-rail nav a:nth-child(6) {
     margin-top: 20px;
   }
   .app-rail .app-controls {

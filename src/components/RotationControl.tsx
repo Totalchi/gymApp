@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
+import { openDb } from "@/lib/supabase/lazy";
 
 export function RotationControl({
   id,
@@ -24,7 +24,7 @@ export function RotationControl({
     setBusy(true);
     setFailed(false);
     try {
-      const { data } = await createClient()
+      const { data } = await (await openDb())
         .from("routines")
         .update({ rotate_days: !rotate })
         .eq("id", id)

@@ -116,23 +116,19 @@ export default async function ProgressPage({
     <>
       <Header email={user?.email} />
       <main className="mx-auto max-w-5xl px-4 py-5">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <h1 className="text-3xl font-bold">{t("prog.title")}</h1>
-          <Link
-            href="/stats"
-            className="rounded-lg border border-line px-3 py-1.5 text-sm text-fg transition hover:border-primary hover:text-primary"
-          >
-            {t("nav.stats")} →
-          </Link>
-        </div>
-        <Link href="/compare" className="card-flat block mb-4 p-4 font-semibold text-primary">
-          {lang === "en"
-            ? "Compare by location, machine and technique"
-            : "Vergelijk per locatie, toestel en uitvoering"}{" "}
-          →
-        </Link>
+        <h1 className="text-3xl font-bold">{t("prog.title")}</h1>
+        <UnitProvider unit={unit} key={unit}>
+          <ProgressPanel
+            range={range}
+            failed={failed}
+            regions={regions}
+            lifts={lifts}
+            charts={charts}
+            total={sets.length}
+          />
+        </UnitProvider>
         {variants.size > 0 && (
-          <section className="card-flat mb-4 p-4">
+          <section className="card-flat my-4 p-4">
             <h2 className="mb-2 font-semibold">
               {lang === "en" ? "Other measurements" : "Andere meetwijzen"}
             </h2>
@@ -153,22 +149,14 @@ export default async function ProgressPage({
             })}
           </section>
         )}
-        <UnitProvider unit={unit} key={unit}>
-          <ProgressPanel
-            range={range}
-            failed={failed}
-            regions={regions}
-            lifts={lifts}
-            charts={charts}
-            total={sets.length}
-          />
-        </UnitProvider>
-        <Link
-          href="/history"
-          className="my-4 inline-flex min-h-11 items-center text-sm font-semibold text-primary"
-        >
-          {t("nav.history")} →
-        </Link>
+        <div className="my-4 flex flex-wrap justify-between gap-x-4 text-sm font-semibold text-primary">
+          <Link href="/history" className="inline-flex min-h-11 items-center">
+            {t("nav.history")} →
+          </Link>
+          <Link href="/compare" prefetch={false} className="inline-flex min-h-11 items-center">
+            {lang === "en" ? "Compare" : "Vergelijken"} →
+          </Link>
+        </div>
       </main>
     </>
   );

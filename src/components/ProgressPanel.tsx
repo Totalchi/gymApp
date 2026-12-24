@@ -3,21 +3,11 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { TrainingMap } from "./TrainingMap";
 import { TrainingCoach } from "./TrainingCoach";
-import { Activity, PersonStanding, ChartNoAxesCombined } from "lucide-react";
+import { ProgressTabs, switchTab } from "./ProgressTabs";
 import { LineChart, type ChartPoint } from "./LineChart";
 import { useUnit } from "./UnitProvider";
 import { useLang, useT } from "./LangProvider";
 import { RANGES, type Lift, type Region } from "@/lib/insights";
-
-// All three views share one snapshot. Switching tabs should work immediately,
-// including during a connection drop. Only a change of period needs a new request.
-export function switchTab(event: React.MouseEvent<HTMLAnchorElement>) {
-  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0)
-    return;
-  event.preventDefault();
-  window.history.pushState(null, "", event.currentTarget.href);
-  window.scrollTo(0, 0);
-}
 
 export function ProgressPanel({
   range,
@@ -45,12 +35,8 @@ export function ProgressPanel({
       "",
       "/progress?view=coach&range=" + range + "&lift=" + encodeURIComponent(id),
     );
-  const views = [
-    ["map", en ? "Muscles" : "Spierkaart", PersonStanding],
-    ["coach", "Coach", Activity],
-    ["strength", en ? "Strength" : "Kracht", ChartNoAxesCombined],
-  ] as const;
-  const view = views.find((v) => v[0] === params.get("view"))?.[0] ?? "map";
+  const asked = params.get("view");
+  const view = asked === "coach" || asked === "strength" ? asked : "map";
   const url = (tab: string, period: string) =>
     "/progress?view=" +
     tab +
@@ -60,23 +46,7 @@ export function ProgressPanel({
 
   return (
     <>
-      <nav
-        className="mb-2 mt-4 grid grid-cols-3 gap-1 rounded-2xl bg-surface p-1"
-        aria-label={t("prog.title")}
-      >
-        {views.map(([key, label, Icon]) => (
-          <a
-            onClick={switchTab}
-            key={key}
-            href={url(key, range)}
-            aria-current={key === view ? "page" : undefined}
-            className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl text-sm font-bold text-muted aria-[current=page]:bg-primary aria-[current=page]:text-primary-fg"
-          >
-            <Icon size={16} className="hidden min-[360px]:inline" />
-            {label}
-          </a>
-        ))}
-      </nav>
+      <ProgressTabs view={view} range={range} lift={lift} />
       <div className="mb-4 flex flex-wrap items-center justify-between gap-1 sm:justify-start">
         {RANGES.map((r) => (
           <a

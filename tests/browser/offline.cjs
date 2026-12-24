@@ -158,6 +158,7 @@ const assert = require("node:assert/strict");
     assert.match(await page.locator("#entry-0-0").innerText(), /80 kg × 11/);
 
     const firstLift = page.locator("#lift-0");
+    await firstLift.getByRole("button", { name: "Setopties", exact: true }).click();
     await firstLift.getByLabel("Meetwijze").selectOption("time");
     await firstLift.getByRole("button", { name: "45 s", exact: true }).click();
     await firstLift.getByLabel("Set afvinken 2").click();

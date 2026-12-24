@@ -3,7 +3,7 @@ import { matchingIds } from "@/lib/exerciseGuide";
 import type { Kit } from "@/lib/offlineTraining";
 import { useEffect, useState } from "react";
 import { Search, Star } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { openDb } from "@/lib/supabase/lazy";
 import { expandSearchTerms } from "@/lib/exerciseSearch";
 import { MUSCLE_GROUPS, type Exercise } from "@/lib/types";
 import { useLang, useT } from "./LangProvider";
@@ -40,32 +40,36 @@ export function useExerciseSearch(refreshKey = 0, compact = false, initialMuscle
       return;
     }
     const controller = new AbortController();
-    createClient()
-      .from("exercise_aliases")
-      .select("exercise_id,alias")
-      .abortSignal(controller.signal)
-      .then(({ data, error }) => {
+    openDb()
+      .then((db) =>
+        Promise.all([
+          db.from("exercise_aliases").select("exercise_id,alias").abortSignal(controller.signal),
+          db.from("exercise_favorites").select("exercise_id").abortSignal(controller.signal),
+        ]),
+      )
+      .then(([names, stars]) => {
         if (controller.signal.aborted) return;
-        setAliasError(!!error);
-        if (data) setLabels(new Map(data.map((r) => [r.exercise_id, r.alias])));
-      });
-    createClient()
-      .from("exercise_favorites")
-      .select("exercise_id")
-      .abortSignal(controller.signal)
-      .then(({ data, error }) => {
+        setAliasError(!!names.error);
+        if (names.data) setLabels(new Map(names.data.map((r) => [r.exercise_id, r.alias])));
+        setStarError(!!stars.error);
+        setFavorites(stars.data?.map((row) => row.exercise_id) ?? null);
+      })
+      .catch(() => {
         if (controller.signal.aborted) return;
-        setStarError(!!error);
-        setFavorites(data?.map((row) => row.exercise_id) ?? null);
+        setAliasError(true);
+        setStarError(true);
       });
     return () => controller.abort();
   }, [retry, refreshKey, kit]);
   async function toggle(id: string, marked: boolean) {
     setPending((list) => [...list, id]);
-    const table = createClient().from("exercise_favorites");
-    const { error } = await (marked
-      ? table.delete().eq("exercise_id", id)
-      : table.insert({ exercise_id: id }));
+    const error = await openDb()
+      .then((db) => {
+        const table = db.from("exercise_favorites");
+        return marked ? table.delete().eq("exercise_id", id) : table.insert({ exercise_id: id });
+      })
+      .then((res) => res.error)
+      .catch(() => ({ code: "offline" }));
     setPending((list) => list.filter((item) => item !== id));
     const failed = !!error && (marked || error.code !== "23505");
     setStarError(failed);
@@ -128,12 +132,19 @@ export function useExerciseSearch(refreshKey = 0, compact = false, initialMuscle
       return;
     }
     const controller = new AbortController();
-    const supabase = createClient();
     setLoading(true);
     setFailed(false);
     if (!page) setResults([]);
     const timeout = setTimeout(
       async () => {
+        const db = await openDb().catch(() => null);
+        if (controller.signal.aborted) return;
+        if (!db) {
+          setFailed(true);
+          setLoading(false);
+          return;
+        }
+        const supabase = db;
         let recent: string[] = [];
         if (scope === "recent") {
           const { data, error } = await supabase

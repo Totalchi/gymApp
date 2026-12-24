@@ -2,7 +2,7 @@
 import { useState } from "react";
 import type { Exercise } from "@/lib/types";
 import { guide } from "@/lib/exerciseGuide";
-import { createClient } from "@/lib/supabase/client";
+import { openDb } from "@/lib/supabase/lazy";
 import { prepare } from "@/lib/device";
 import { useLang, useT } from "./LangProvider";
 
@@ -59,7 +59,7 @@ export function AliasEditor({
     setBusy(true);
     setStatus("");
     try {
-      const table = createClient().from("exercise_aliases");
+      const table = (await openDb()).from("exercise_aliases");
       const { error } = await (label
         ? table.upsert({ exercise_id: e.id, alias: label }, { onConflict: "user_id,exercise_id" })
         : table.delete().eq("exercise_id", e.id));

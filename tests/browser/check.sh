@@ -13,6 +13,7 @@ for i in {1..30}; do
   if curl -sf http://127.0.0.1:3111/offline >/dev/null; then break; fi
   sleep 1
 done
+node tests/browser/session.cjs
 node tests/browser/offline.cjs
 node tests/browser/training.cjs
 node tests/browser/superset.cjs

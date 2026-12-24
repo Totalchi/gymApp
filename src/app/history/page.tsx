@@ -3,7 +3,7 @@ import { describeSet, isStandard, type Measurement } from "@/lib/measurement";
 import { displayKg } from "@/lib/units";
 import { expandSearchTerms } from "@/lib/exerciseSearch";
 import { allPages } from "@/lib/pages";
-import { ClipboardList } from "lucide-react";
+import { ClipboardList, Ellipsis } from "lucide-react";
 import { gymZone, volumeOf, gymDay, shiftDay } from "@/lib/training";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
@@ -17,7 +17,12 @@ import { ConfirmButton } from "@/components/ConfirmButton";
 export default async function HistoryPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; days?: string; state?: string }>;
+  searchParams: Promise<{
+    q?: string;
+    days?: string;
+    state?: string;
+    n?: string;
+  }>;
 }) {
   const params = await searchParams;
   const query = String(params.q ?? "")
@@ -35,17 +40,30 @@ export default async function HistoryPage({
   const unit = await getUnit();
   const loc = lang === "en" ? "en-US" : "nl-NL";
 
-  const history = await allPages((from, to) =>
-    supabase
+  // Alleen zoeken op tekst heeft je volledige historie nodig. Anders per deel.
+  const step = 30;
+  const size = Math.min(3000, Math.max(step, Math.floor(Number(params.n)) || step));
+  const load = (from: number, to: number) => {
+    let request = supabase
       .from("workout_sessions")
       .select(
         "id, day_name, performed_at, notes, duration_seconds, shared, completed_at, workout_sets(measurement,left_reps,right_reps,elapsed_s,distance_m,set_type,reps, weight, unilateral, completed,exercise_name)",
       )
-      .eq("user_id", user.id)
-      .order("performed_at", { ascending: false })
-      .order("id")
-      .range(from, to),
-  );
+      .eq("user_id", user.id);
+    // Marge rond middernacht; hieronder volgt de exacte lokale datum.
+    if (since) request = request.gte("performed_at", shiftDay(since, -1) + "T00:00:00Z");
+    if (state === "done") request = request.not("completed_at", "is", null);
+    if (state === "open") request = request.is("completed_at", null);
+    return request.order("performed_at", { ascending: false }).order("id").range(from, to);
+  };
+  let history;
+  let more = false;
+  if (query) history = await allPages(load);
+  else {
+    const { data } = await load(0, size).throwOnError();
+    more = (data ?? []).length > size;
+    history = (data ?? []).slice(0, size);
+  }
 
   const en = lang === "en";
   const terms = [query, ...expandSearchTerms(query)];
@@ -58,6 +76,11 @@ export default async function HistoryPage({
           (text) => text && terms.some((term) => text.toLowerCase().includes(term)),
         )),
   );
+  const filtered = Boolean(query || days || state);
+  const next = new URLSearchParams();
+  if (days) next.set("days", String(days));
+  if (state) next.set("state", state);
+  next.set("n", String(size + step));
   return (
     <>
       <Header email={user.email} />
@@ -107,17 +130,18 @@ export default async function HistoryPage({
             </select>
             <button className="btn-primary">{en ? "Search" : "Zoek"}</button>
           </div>
-          {(query || days > 0 || state) && (
+          {filtered && (
             <Link href="/history" className="text-sm text-primary">
-              {sessions.length} {en ? "results · Reset" : "resultaten · Wis filters"}
+              {sessions.length}
+              {more ? "+" : ""} {en ? "results · Reset" : "resultaten · Wis filters"}
             </Link>
           )}
         </form>
-        {sessions.length === 0 && history.length > 0 ? (
+        {sessions.length === 0 && filtered ? (
           <p className="py-5 text-muted">
             {en ? "No matches." : "Geen trainingen voor deze filters."}
           </p>
-        ) : !sessions || sessions.length === 0 ? (
+        ) : sessions.length === 0 ? (
           <EmptyState
             icon={<ClipboardList size={32} />}
             title={t("hist.empty")}
@@ -138,6 +162,11 @@ export default async function HistoryPage({
                 unilateral: boolean | null;
               })[];
               const volume = displayKg(volumeOf(sets), unit);
+              const work = displayKg(
+                volumeOf(sets.filter((row) => row.set_type !== "warmup")),
+                unit,
+                1,
+              );
               const date = new Date(s.performed_at).toLocaleDateString(loc, {
                 weekday: "short",
                 timeZone: gymZone,
@@ -162,13 +191,10 @@ export default async function HistoryPage({
                     <p className="text-sm text-muted">{date}</p>
                     <p className="mt-1 text-xs text-faint">
                       {sets.length} {t("hist.sets")} · {Math.round(volume).toLocaleString(loc)}{" "}
-                      {unit} {en ? "total" : "totaal"} ·{" "}
-                      {displayKg(
-                        volumeOf(sets.filter((row) => row.set_type !== "warmup")),
-                        unit,
-                        1,
-                      ).toLocaleString(loc)}{" "}
-                      {unit} {en ? "working" : "werkvolume"}
+                      {unit}
+                      {/* Werkvolume alleen als opwarmsets een verschil maken. */}
+                      {Math.round(work) !== Math.round(volume) &&
+                        ` (${Math.round(work).toLocaleString(loc)} ${en ? "working" : "werkvolume"})`}
                       {s.duration_seconds
                         ? ` · ${Math.round(s.duration_seconds / 60)} ${t("hist.min")}`
                         : ""}
@@ -188,49 +214,80 @@ export default async function HistoryPage({
                     )}
                     {s.notes && <p className="mt-2 line-clamp-2 text-xs text-faint">{s.notes}</p>}
                   </Link>
-                  <div className="history-tools flex shrink-0 flex-col items-end">
+                  <div className="history-tools flex shrink-0 items-center gap-1">
                     {s.completed_at ? (
-                      <>
-                        <form action={repeatWorkout}>
-                          <input type="hidden" name="id" value={s.id} />
-                          <button
-                            type="submit"
-                            className="rounded-lg border border-line px-3 py-1.5 text-xs font-medium text-fg transition hover:border-primary hover:text-primary"
-                          >
-                            ↻ {t("hist.repeat")}
-                          </button>
-                        </form>
-                        <form action={toggleShared}>
-                          <input type="hidden" name="id" value={s.id} />
-                          <button
-                            type="submit"
-                            title={t("hist.sharedHint")}
-                            className="text-xs text-muted transition hover:text-fg"
-                          >
-                            {s.shared ? t("hist.shared") : t("hist.private")}
-                          </button>
-                        </form>
-                      </>
+                      <form action={repeatWorkout}>
+                        <input type="hidden" name="id" value={s.id} />
+                        <button
+                          type="submit"
+                          className="rounded-lg border border-line px-3 text-xs font-medium text-fg transition hover:border-primary hover:text-primary"
+                        >
+                          ↻ {t("hist.repeat")}
+                        </button>
+                      </form>
                     ) : (
                       <Link className="btn-primary text-sm" href={`/workout/${s.id}`}>
                         {t("wk.resume")}
                       </Link>
                     )}
-                    <form action={deleteSession}>
-                      <input type="hidden" name="id" value={s.id} />
-                      <ConfirmButton
-                        message={t("confirm.workout")}
-                        confirmLabel={t("common.delete")}
-                        cancelLabel={t("common.cancel")}
-                        className="text-xs text-faint transition hover:text-danger"
+                    <details className="relative">
+                      <summary
+                        aria-label={
+                          (en ? "Options · " : "Opties · ") +
+                          (s.day_name ?? "Workout") +
+                          " · " +
+                          date
+                        }
+                        className="grid size-11 cursor-pointer list-none place-items-center rounded-xl text-muted hover:bg-surface2 [&::-webkit-details-marker]:hidden"
                       >
-                        {t("common.delete")}
-                      </ConfirmButton>
-                    </form>
+                        <Ellipsis aria-hidden="true" size={20} />
+                      </summary>
+                      <div className="absolute right-0 z-20 mt-1 flex w-max min-w-40 flex-col rounded-xl border border-line bg-surface p-1 shadow-[var(--shadow-lg)]">
+                        {s.completed_at && (
+                          <form action={toggleShared}>
+                            <input type="hidden" name="id" value={s.id} />
+                            <button
+                              type="submit"
+                              title={t("hist.sharedHint")}
+                              className="w-full rounded-lg text-left text-sm hover:bg-surface2"
+                            >
+                              {s.shared
+                                ? en
+                                  ? "Make private"
+                                  : "Privé maken"
+                                : en
+                                  ? "Share with followers"
+                                  : "Delen met volgers"}
+                            </button>
+                          </form>
+                        )}
+                        <form action={deleteSession}>
+                          <input type="hidden" name="id" value={s.id} />
+                          <ConfirmButton
+                            message={t("confirm.workout")}
+                            confirmLabel={t("common.delete")}
+                            cancelLabel={t("common.cancel")}
+                            className="w-full rounded-lg text-left text-sm text-danger hover:bg-surface2"
+                          >
+                            {t("common.delete")}
+                          </ConfirmButton>
+                        </form>
+                      </div>
+                    </details>
                   </div>
                 </div>
               );
             })}
+            {more && (
+              <Link
+                href={"/history?" + next}
+                scroll={false}
+                prefetch={false}
+                className="flex min-h-12 items-center justify-center rounded-xl bg-primary/10 text-sm font-semibold text-primary"
+              >
+                {en ? "Show older workouts" : "Toon oudere trainingen"}
+              </Link>
+            )}
           </div>
         )}
       </main>

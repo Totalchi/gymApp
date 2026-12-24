@@ -50,11 +50,12 @@ const assert = require("node:assert/strict");
         page.viewportSize().width,
       );
     await shot("/workout/live");
-    const mode = async (i, m) =>
-      page
-        .locator("#lift-" + i)
-        .getByLabel("Meetwijze")
-        .selectOption(m);
+    const mode = async (i, m) => {
+      const root = page.locator("#lift-" + i);
+      const options = root.getByRole("button", { name: "Setopties", exact: true });
+      if ((await options.getAttribute("aria-expanded")) === "false") await options.click();
+      await root.getByLabel("Meetwijze").selectOption(m);
+    };
     const log = async (i, j) => tap("Set afvinken " + j, page.locator("#lift-" + i));
     await mode(0, "time");
     await log(0, 1);

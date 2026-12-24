@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { gymDay } from "@/lib/training";
 import { displayKg, type WeightUnit } from "@/lib/units";
-import { createClient } from "@/lib/supabase/client";
+import { openDb } from "@/lib/supabase/lazy";
 type RecordData = Record<string, string | number | boolean | null>;
 export type Change = {
   id: string;
@@ -65,16 +65,21 @@ export function AssignmentChanges({
   if (!data.length) return null;
   async function seen() {
     setBusy(true);
-    const { error } = await createClient()
-      .from("coach_changes")
-      .update({ seen: true })
-      .in(
-        "id",
-        unread.map((d) => d.id),
-      );
+    const failed = await openDb()
+      .then((db) =>
+        db
+          .from("coach_changes")
+          .update({ seen: true })
+          .in(
+            "id",
+            unread.map((d) => d.id),
+          ),
+      )
+      .then((res) => !!res.error)
+      .catch(() => true);
     setBusy(false);
-    setError(!!error);
-    if (!error) router.refresh();
+    setError(failed);
+    if (!failed) router.refresh();
   }
   return (
     <details className="card-flat p-4 mb-4 text-left" open={!coach && !!unread.length}>

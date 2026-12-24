@@ -70,6 +70,7 @@ const assert = require("node:assert/strict");
       .first()
       .waitFor();
     console.log("Time budget, priority, undo and RIR help passed");
+    await tap("Setopties");
     await lift.getByLabel("Gewichtsstap").selectOption("1.25");
     await tap("Verhoog kg 1.25");
     await page.locator("#reps-0-0").fill("11");
@@ -150,12 +151,15 @@ const assert = require("node:assert/strict");
     await tap("Bekijk menu", page);
     await page.reload({ waitUntil: "networkidle" });
     await page.getByText("Vastgezet", { exact: true }).waitFor();
-    assert.equal(await page.locator('a[href="/nutrition"]').count(), 0);
+    // Voeding staat standaard onder "Meer onderdelen"; nog eens tikken toont het gewoon.
+    await page.locator('a[href="/nutrition"]').waitFor({ state: "visible" });
     await assertWidth();
     await tap("Menu aanpassen", page);
     await tap("Herstel standaard", page);
     await tap("Bekijk menu", page);
-    await page.locator('a[href="/nutrition"]').waitFor();
+    assert.equal(await page.locator('a[href="/nutrition"]').isVisible(), false);
+    await page.getByText(/Meer onderdelen/).click();
+    await page.locator('a[href="/nutrition"]').waitFor({ state: "visible" });
     console.log("Pinned and hidden modules persisted, defaults restored");
     await tap("Uitloggen", page);
     await page.getByText(/onafgewerkt/).waitFor();
@@ -167,9 +171,9 @@ const assert = require("node:assert/strict");
     const modal = page.locator("#change-plan");
     await modal.getByLabel("Ook de rest van die week").check();
     await modal.getByLabel("Alleen deze training").check();
-    const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Brussels" }).format(
-      new Date(),
-    );
+    const today = new Intl.DateTimeFormat("sv-SE", {
+      timeZone: "Europe/Brussels",
+    }).format(new Date());
     await modal.locator("input[type=date]").fill(today);
     await assertWidth();
     await tap("Wijzigingen opslaan", modal);
@@ -177,7 +181,9 @@ const assert = require("node:assert/strict");
     await page.reload({ waitUntil: "networkidle" });
     await page.getByRole("button", { name: "Verschuif Full body test · " + today }).waitFor();
     await page
-      .getByRole("button", { name: /Laatste verschuiving terugdraaien · Full body/ })
+      .getByRole("button", {
+        name: /Laatste verschuiving terugdraaien · Full body/,
+      })
       .click();
     await tap("Datums herstellen", modal);
     await page.getByText("Oorspronkelijke datums hersteld.").waitFor();

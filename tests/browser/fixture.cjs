@@ -1,5 +1,9 @@
 const http = require("http");
-const user = { id: "test-user", email: "test@example.invalid", role: "authenticated" };
+const user = {
+  id: "test-user",
+  email: "test@example.invalid",
+  role: "authenticated",
+};
 let profile = { weight_unit: "kg", legacy_kg_confirmed: false };
 let moves = 0;
 let planned = null;
@@ -12,6 +16,8 @@ let quality = false,
 // Koppelt de eerste twee oefeningen als superset (alleen voor superset.cjs).
 let linked = false;
 let coaching = false;
+// Genoeg trainingen om de historie in delen te laden (alleen voor session.cjs).
+let longHistory = false;
 const coachLinks = [
   {
     id: "mentor",
@@ -113,8 +119,20 @@ const progressPhotos = [];
 const files = new Map();
 let rotating = false;
 const days = [
-  { id: "push", name: "Borst & triceps", day_type: "push", weekday: 5, day_order: 0 },
-  { id: "pull", name: "Rug & biceps", day_type: "pull", weekday: 0, day_order: 1 },
+  {
+    id: "push",
+    name: "Borst & triceps",
+    day_type: "push",
+    weekday: 5,
+    day_order: 0,
+  },
+  {
+    id: "pull",
+    name: "Rug & biceps",
+    day_type: "pull",
+    weekday: 0,
+    day_order: 1,
+  },
   { id: "legs", name: "Benen", day_type: "legs", weekday: 2, day_order: 2 },
 ];
 const ex = ["Barbell Bench Press", "Incline Dumbbell Press", "Cable Fly", "Triceps Extension"].map(
@@ -258,6 +276,9 @@ http
         }));
         break;
       }
+      case "long-history":
+        longHistory = q.get("on") !== "0";
+        break;
       case "coach-mode":
         coaching = true;
         saved = sets;
@@ -271,7 +292,11 @@ http
         if (req.method === "POST") {
           const input = JSON.parse(body);
           const i = reviews.findIndex((r) => r.session_id === input.session_id);
-          const next = { ...input, client_id: user.id, updated_at: new Date().toISOString() };
+          const next = {
+            ...input,
+            client_id: user.id,
+            updated_at: new Date().toISOString(),
+          };
           if (i === -1) reviews.push(next);
           else reviews[i] = next;
           response = rows([next]);
@@ -336,6 +361,16 @@ http
       case "photo-check":
         response = { lastPhoto, progressPhotos };
         break;
+      case "token":
+        response = {
+          access_token: "local-test-only",
+          refresh_token: "fixture-next",
+          token_type: "bearer",
+          expires_in: 3600,
+          expires_at: Math.floor(Date.now() / 1000) + 3600,
+          user,
+        };
+        break;
       case "user":
         response = user;
         break;
@@ -369,7 +404,13 @@ http
       case "goals":
         if (quality) {
           response = [
-            { id: "g", kind: "load_reps", target: 125, target_reps: 8, exercise_id: "ex0" },
+            {
+              id: "g",
+              kind: "load_reps",
+              target: 125,
+              target_reps: 8,
+              exercise_id: "ex0",
+            },
           ];
           break;
         }
@@ -491,7 +532,12 @@ http
       case "workout_sessions":
         if (coaching && q.get("id") === "eq.completed") {
           response = rows([
-            { ...dates[0], id: "completed", user_id: "client", notes: "Training note" },
+            {
+              ...dates[0],
+              id: "completed",
+              user_id: "client",
+              notes: "Training note",
+            },
           ]);
           break;
         }
@@ -499,11 +545,23 @@ http
           response = rows([{ ...dates[0], id: "past" }]);
           break;
         }
+        if (longHistory && q.get("select")?.includes("shared")) {
+          const from = Number(q.get("offset") ?? 0);
+          response = Array.from({ length: 35 }, (_, i) => ({
+            ...dates[0],
+            id: "long" + i,
+            day_name: "Training nr " + i + ".",
+          })).slice(from, from + Number(q.get("limit") ?? 35));
+          break;
+        }
         if (q.has("workout_sets.exercise_id")) {
           response = rows(
-            dates
-              .slice(0, Number(q.get("limit") || 3))
-              .map((d) => ({ ...d, workout_sets: sets.slice(0, 3) })),
+            dates.slice(0, Number(q.get("limit") || 3)).map((d) => ({
+              ...d,
+              workout_sets: sets.filter(
+                (s) => "eq." + s.exercise_id === q.get("workout_sets.exercise_id"),
+              ),
+            })),
           );
           break;
         }
@@ -611,7 +669,10 @@ http
       }
       case "import_training_csv": {
         const save = JSON.parse(body).p_save;
-        response = { duplicates: csvSaved ? [0] : [], saved: save && !csvSaved ? 1 : 0 };
+        response = {
+          duplicates: csvSaved ? [0] : [],
+          saved: save && !csvSaved ? 1 : 0,
+        };
         if (save) csvSaved = true;
         break;
       }
@@ -625,7 +686,14 @@ http
           volume: 4070,
           distance: 2500,
           timer: 180,
-          moves: [{ exercise_id: "ex0", name: "Barbell Bench Press", sets: 8, sessions: 3 }],
+          moves: [
+            {
+              exercise_id: "ex0",
+              name: "Barbell Bench Press",
+              sets: 8,
+              sessions: 3,
+            },
+          ],
         };
         break;
       case "exercises": {

@@ -1,21 +1,15 @@
 import { quality } from "./quality";
 import { measureFields } from "./measurement";
 import { fromKg } from "./units";
-import { parseCookieHeader, stringFromBase64URL } from "@supabase/ssr";
+import { cookieOwner } from "./authCookie";
 import type { Job, Kit, Opening } from "./offlineTraining";
 
 // Offline display selector only. No copy of login credentials is persisted.
 // The API separately authenticates every upload, including retries after sign-out.
 export function owner() {
   try {
-    const key =
-      "sb-" + new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).hostname.split(".")[0] + "-auth-token";
-    const parts = new Map(parseCookieHeader(document.cookie).map((c) => [c.name, c.value]));
-    let raw = parts.get(key) ?? "";
-    if (!raw) for (let i = 0; parts.has(key + "." + i); i++) raw += parts.get(key + "." + i);
-    if (!raw) return "";
-    const data = JSON.parse(raw.startsWith("base64-") ? stringFromBase64URL(raw.slice(7)) : raw);
-    return typeof data.user?.id === "string" ? (data.user.id as string) : "";
+    const project = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).hostname.split(".")[0];
+    return cookieOwner(document.cookie, "sb-" + project + "-auth-token");
   } catch {
     return "";
   }

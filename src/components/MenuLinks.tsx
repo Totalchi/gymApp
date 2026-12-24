@@ -14,11 +14,9 @@ import {
   ClipboardList,
   Target,
   ChartNoAxesCombined,
-  ChartColumn,
   Ruler,
   Images,
   Utensils,
-  Trophy,
   Bell,
   Settings,
 } from "lucide-react";
@@ -37,7 +35,12 @@ function Row({ href, label, icon: Icon }: { href: string; label: string; icon: L
 }
 
 type Preferences = { pinned: string[]; hidden: string[] };
-const initial: Preferences = { pinned: [], hidden: [] };
+// Rustig startmenu: deze onderdelen staan achter "Meer onderdelen" tot je ze
+// zelf toont of vastzet. Er gaan geen gegevens verloren.
+const initial: Preferences = {
+  pinned: [],
+  hidden: ["/goals", "/body#photos", "/nutrition"],
+};
 export function MenuLinks({ account }: { account: string }) {
   const t = useT(),
     lang = useLang(),
@@ -72,45 +75,50 @@ export function MenuLinks({ account }: { account: string }) {
     if (!prefs[field].includes(href)) next[field].push(href);
     save(next);
   }
-  const sections: { title: string; items: { href: string; label: string; icon: LucideIcon }[] }[] =
-    [
-      {
-        title: t("menu.social"),
-        items: [
-          { href: "/feed", label: t("feed.title"), icon: Users },
-          { href: "/people", label: t("social.findTitle"), icon: Search },
-          { href: "/coach", label: t("coach.title"), icon: GraduationCap },
-        ],
-      },
-      {
-        title: t("menu.training"),
-        items: [
-          {
-            href: "/offline",
-            label: lang === "en" ? "Train offline" : "Offline trainen",
-            icon: Cloud,
-          },
-          { href: "/templates", label: t("nav.programs"), icon: ClipboardList },
-          {
-            href: "/planning",
-            label: lang === "en" ? "Your week" : "Jouw week",
-            icon: CalendarDays,
-          },
-          { href: "/goals", label: t("nav.goals"), icon: Target },
-          { href: "/progress", label: t("nav.progress"), icon: ChartNoAxesCombined },
-          { href: "/stats", label: t("nav.stats"), icon: ChartColumn },
-          { href: "/body", label: t("nav.body"), icon: Ruler },
-          { href: "/body#photos", label: t("photos.title"), icon: Images },
-          { href: "/nutrition", label: t("nutri.title"), icon: Utensils },
-          { href: "/achievements", label: t("ach.title"), icon: Trophy },
-        ],
-      },
-    ];
+  const sections: {
+    title: string;
+    items: { href: string; label: string; icon: LucideIcon }[];
+  }[] = [
+    {
+      title: t("menu.social"),
+      items: [
+        { href: "/feed", label: t("feed.title"), icon: Users },
+        { href: "/people", label: t("social.findTitle"), icon: Search },
+        { href: "/coach", label: t("coach.title"), icon: GraduationCap },
+      ],
+    },
+    {
+      title: t("menu.training"),
+      items: [
+        {
+          href: "/offline",
+          label: lang === "en" ? "Train offline" : "Offline trainen",
+          icon: Cloud,
+        },
+        { href: "/templates", label: t("nav.programs"), icon: ClipboardList },
+        {
+          href: "/planning",
+          label: lang === "en" ? "Your week" : "Jouw week",
+          icon: CalendarDays,
+        },
+        { href: "/goals", label: t("nav.goals"), icon: Target },
+        {
+          href: "/progress",
+          label: t("nav.progress"),
+          icon: ChartNoAxesCombined,
+        },
+        { href: "/body", label: t("nav.body"), icon: Ruler },
+        { href: "/body#photos", label: t("photos.title"), icon: Images },
+        { href: "/nutrition", label: t("nutri.title"), icon: Utensils },
+      ],
+    },
+  ];
 
   const items = sections.flatMap((s) => s.items);
   const top = items
     .filter((it) => prefs.pinned.includes(it.href))
     .sort((a, b) => prefs.pinned.indexOf(a.href) - prefs.pinned.indexOf(b.href));
+  const tucked = items.filter((it) => prefs.hidden.includes(it.href));
   const normal = sections.map((s) => ({
     ...s,
     items: s.items.filter(
@@ -234,6 +242,21 @@ export function MenuLinks({ account }: { account: string }) {
           </div>
         </div>
       </div>
+      {!editing && tucked.length > 0 && (
+        <details className="group card-flat mt-5 overflow-hidden">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between px-4 text-sm font-medium text-muted">
+            {en ? "More sections" : "Meer onderdelen"} ({tucked.length})
+            <span aria-hidden="true" className="transition group-open:rotate-180">
+              ⌄
+            </span>
+          </summary>
+          <div className="divide-y divide-line border-t border-line">
+            {tucked.map((it) => (
+              <Row key={it.href} {...it} />
+            ))}
+          </div>
+        </details>
+      )}
     </>
   );
 }

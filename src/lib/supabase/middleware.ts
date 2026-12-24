@@ -3,15 +3,17 @@ import { NextResponse, type NextRequest } from "next/server";
 
 type CookieToSet = { name: string; value: string; options?: CookieOptions };
 
-/** Routes die zonder login toegankelijk zijn. */
-const PUBLIC_PATHS = ["/login", "/register", "/auth", "/forgot"];
-
 /**
- * Ververst de Supabase-sessie bij elke request en beschermt routes die
- * login vereisen.
+ * Houdt de login levend. Server Components kunnen geen cookies schrijven, dus
+ * een verlopen token wordt hier vernieuwd en doorgegeven aan pagina én browser.
+ *
+ * getSession leest alleen de cookie; het netwerk wordt enkel gebruikt als het
+ * token (bijna) verlopen is. Dit is dus GEEN toegangscontrole: elke pagina en
+ * actie controleert de gebruiker zelf met getUser.
  */
-export async function updateSession(request: NextRequest) {
-  let supabaseResponse = NextResponse.next({ request });
+export async function refreshSession(request: NextRequest) {
+  let response = NextResponse.next({ request });
+  if (!request.cookies.getAll().some((c) => /^sb-.*-auth-token/.test(c.name))) return response;
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -23,37 +25,19 @@ export async function updateSession(request: NextRequest) {
           return request.cookies.getAll();
         },
         setAll(cookiesToSet: CookieToSet[]) {
-          cookiesToSet.forEach(({ name, value }) =>
-            request.cookies.set(name, value),
-          );
-          supabaseResponse = NextResponse.next({ request });
+          cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
+          response = NextResponse.next({ request });
           cookiesToSet.forEach(({ name, value, options }) =>
-            supabaseResponse.cookies.set(name, value, options),
+            response.cookies.set(name, value, options),
           );
         },
       },
     },
   );
-
-  // BELANGRIJK: niets tussen createServerClient en getUser uitvoeren.
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  const { pathname } = request.nextUrl;
-  const isPublic = PUBLIC_PATHS.some((p) => pathname.startsWith(p));
-
-  if (!user && !isPublic) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/login";
-    return NextResponse.redirect(url);
+  try {
+    await supabase.auth.getSession();
+  } catch {
+    // Een storing bij het vernieuwen mag de pagina niet blokkeren.
   }
-
-  if (user && (pathname === "/login" || pathname === "/register")) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/dashboard";
-    return NextResponse.redirect(url);
-  }
-
-  return supabaseResponse;
+  return response;
 }
