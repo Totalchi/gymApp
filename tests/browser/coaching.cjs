@@ -111,12 +111,24 @@ const assert = require("node:assert/strict");
     );
     await page.getByText("Controleer mijn techniek").click();
     await page.waitForURL(/coach\/review\/completed/);
+    const network = [];
+    const note = (kind) => (r) => {
+      const status = kind === "response" ? r.status() : r.method();
+      if (/coach/.test(r.url())) network.push([Date.now(), kind, status, r.url()].join(" "));
+    };
+    for (const kind of ["request", "response", "requestfailed"]) page.on(kind, note(kind));
     await page.getByLabel("Oefening of set").selectOption("1");
     await page.getByLabel("Feedback", { exact: true }).fill("Controleer je startpositie");
     await tap("Feedback versturen");
     // The typed text is also in the textarea, so wait for the confirmation itself.
     await page.getByText("Feedback verstuurd", { exact: true }).waitFor();
-    await page.getByText("Controleer je startpositie", { exact: true }).waitFor();
+    await page
+      .getByText("Controleer je startpositie", { exact: true })
+      .waitFor()
+      .catch(async (err) => {
+        console.log(network.join("\n"), "\n", page.url(), await page.locator("main").innerText());
+        throw err;
+      });
     await width();
     await shot("/coach");
     await page.getByText(/Feedback nog niet gelezen/).waitFor();
