@@ -9,6 +9,8 @@ let program = null,
 const goals = [];
 let quality = false,
   reminder = null;
+// Koppelt de eerste twee oefeningen als superset (alleen voor superset.cjs).
+let linked = false;
 let coaching = false;
 const coachLinks = [
   {
@@ -232,6 +234,13 @@ http
         profile.weight_unit = "kg";
         saved = sets;
         active.completed_at = null;
+        break;
+      case "superset-mode":
+        linked = q.get("on") !== "0";
+        profile.weight_unit = "kg";
+        saved = sets;
+        active.completed_at = null;
+        synced.delete("live");
         break;
       case "reminder_plans":
         if (req.method === "POST") reminder = JSON.parse(body);
@@ -562,13 +571,19 @@ http
         }
         response = q.has("session.user_id")
           ? dates.flatMap((session, i) =>
-              sets.map((s) => ({
-                ...s,
-                session,
-                session_id: session.id,
-                weight: s.weight - i * 1.25,
-                completed: true,
-              })),
+              sets
+                .filter(
+                  (s) =>
+                    !q.get("exercise_id")?.startsWith("eq.") ||
+                    q.get("exercise_id") === "eq." + s.exercise_id,
+                )
+                .map((s) => ({
+                  ...s,
+                  session,
+                  session_id: session.id,
+                  weight: s.weight - i * 1.25,
+                  completed: true,
+                })),
             )
           : saved;
         break;
@@ -644,8 +659,10 @@ http
           response = days.find((d) => "eq." + d.id === q.get("day_id"))?.routine_exercises ?? [];
           break;
         }
-        response = ex.map((e) => ({
+        response = ex.map((e, i) => ({
           exercise_id: e.id,
+          superset_group: linked && i < 2 ? 1 : null,
+          position: i,
           sets: 3,
           rest: "90 sec",
           reps: 8,

@@ -26,17 +26,17 @@ export const DAY_TYPE_LABELS: Record<DayType, string> = {
   custom: "Eigen",
 };
 
-/** Kleur (Tailwind classes) per dagtype voor een herkenbare UI. */
+/** Herkenbare tint per dagtype; .tone in globals.css maakt ze leesbaar in beide thema's. */
 export const DAY_TYPE_COLORS: Record<DayType, string> = {
-  push: "bg-rose-500/15 text-rose-300 ring-rose-500/30",
-  pull: "bg-sky-500/15 text-sky-300 ring-sky-500/30",
-  legs: "bg-amber-500/15 text-amber-300 ring-amber-500/30",
-  upper: "bg-violet-500/15 text-violet-300 ring-violet-500/30",
-  lower: "bg-emerald-500/15 text-emerald-300 ring-emerald-500/30",
-  full_body: "bg-fuchsia-500/15 text-fuchsia-300 ring-fuchsia-500/30",
-  cardio: "bg-orange-500/15 text-orange-300 ring-orange-500/30",
-  rest: "bg-slate-500/15 text-slate-300 ring-slate-500/30",
-  custom: "bg-teal-500/15 text-teal-300 ring-teal-500/30",
+  push: "tone tone-push",
+  pull: "tone tone-pull",
+  legs: "tone tone-legs",
+  upper: "tone tone-upper",
+  lower: "tone tone-lower",
+  full_body: "tone tone-full",
+  cardio: "tone tone-cardio",
+  rest: "tone tone-rest",
+  custom: "tone tone-custom",
 };
 
 export interface Exercise {
@@ -160,13 +160,6 @@ export const SET_TYPE_LABELS: Record<SetType, string> = {
   normal: "",
   drop: "D",
   failure: "F",
-};
-
-export const SET_TYPE_COLORS: Record<SetType, string> = {
-  warmup: "text-amber-400",
-  normal: "text-slate-400",
-  drop: "text-sky-400",
-  failure: "text-rose-400",
 };
 
 export interface RoutineFolder {

@@ -1,5 +1,7 @@
 import { isStandard, type Measurement } from "@/lib/measurement";
 import { VariantHistory } from "@/components/VariantHistory";
+import { SessionHistory } from "@/components/SessionHistory";
+import { setsBySession } from "@/lib/exerciseHistory";
 import { allPages } from "@/lib/pages";
 import { displayKg } from "@/lib/units";
 import { Dumbbell } from "lucide-react";
@@ -20,6 +22,8 @@ interface SetRow extends Measurement {
   reps: number | null;
   rir: number | null;
   set_type: string;
+  set_number: number;
+  position: number;
   unilateral: boolean;
   session: { id: string; performed_at: string; completed_at: string | null } | null;
 }
@@ -43,7 +47,7 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
     supabase
       .from("workout_sets")
       .select(
-        "weight, reps, rir, set_type, unilateral,measurement,left_reps,right_reps,elapsed_s,distance_m,session:workout_sessions!inner(id, performed_at, completed_at,user_id)",
+        "weight, reps, rir, set_type, set_number, position, unilateral,measurement,left_reps,right_reps,elapsed_s,distance_m,session:workout_sessions!inner(id, performed_at, completed_at,user_id)",
       )
       .eq("exercise_id", id)
       .eq("session.user_id", user.id)
@@ -67,7 +71,7 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
     heaviest = 0,
     bestSetVolume = 0,
     mostReps = 0;
-  const sessionVolume: Record<string, { date: string; volume: number }> = {};
+  const sessionVolume: Record<string, number> = {};
   const e1rmByDay: Record<string, number> = {};
   const setRecords: Record<number, number> = {}; // reps -> max gewicht
 
@@ -83,8 +87,7 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
     const day = gymDay(s.session!.performed_at);
     e1rmByDay[day] = Math.max(e1rmByDay[day] ?? 0, e1);
     const sid = s.session!.id;
-    sessionVolume[sid] ??= { date: day, volume: 0 };
-    sessionVolume[sid].volume += w * r * (s.unilateral ? 2 : 1);
+    sessionVolume[sid] = (sessionVolume[sid] ?? 0) + w * r * (s.unilateral ? 2 : 1);
   }
 
   // Krachtniveau (alleen bench/squat/deadlift), o.b.v. recentste lichaamsgewicht.
@@ -99,7 +102,7 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
       .maybeSingle();
     if (bw?.weight) level = strengthLevel(id, best1RM, bw.weight);
   }
-  const bestSessionVolume = Math.max(0, ...Object.values(sessionVolume).map((v) => v.volume));
+  const bestSessionVolume = Math.max(0, ...Object.values(sessionVolume));
 
   const chart: ChartPoint[] = Object.entries(e1rmByDay)
     .sort(([a], [b]) => a.localeCompare(b))
@@ -108,9 +111,7 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
       value: displayKg(val, unit, 1),
     }));
 
-  const sessions = Object.entries(sessionVolume)
-    .sort(([, a], [, b]) => b.date.localeCompare(a.date))
-    .map(([, v]) => v);
+  const sessions = setsBySession(data);
 
   const records = [
     {
@@ -235,34 +236,13 @@ export default async function ExerciseDetailPage({ params }: { params: Promise<{
         )}
 
         {/* Historie */}
-        {(!measured.length || !!sets.length) && (
-          <h2 className="mb-2 font-semibold">{t("exd.history")}</h2>
-        )}
-        {!sessions.length && measured.length ? null : sessions.length === 0 ? (
+        <h2 className="mb-2 font-semibold">{t("exd.history")}</h2>
+        {sessions.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-line py-12 text-center text-faint">
             {t("exd.noSets")}
           </div>
         ) : (
-          <div className="space-y-2">
-            {sessions.map((s, i) => (
-              <div
-                key={i}
-                className="flex items-center justify-between rounded-xl border border-line bg-surface px-4 py-3"
-              >
-                <span className="text-sm">
-                  {new Date(s.date).toLocaleDateString(loc, {
-                    weekday: "short",
-                    day: "numeric",
-                    month: "short",
-                    year: "numeric",
-                  })}
-                </span>
-                <span className="text-sm text-muted">
-                  {Math.round(displayKg(s.volume, unit)).toLocaleString()} {unit} {t("exd.volume")}
-                </span>
-              </div>
-            ))}
-          </div>
+          <SessionHistory sessions={sessions} unit={unit} t={t} en={lang === "en"} />
         )}
 
         {/* Uitleg */}

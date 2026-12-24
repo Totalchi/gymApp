@@ -104,8 +104,8 @@ export function EnablePushButton() {
 
   if (state === "granted") {
     return (
-      <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3">
-        <span className="text-sm text-emerald-300">✓ {t("notif.enabled")}</span>
+      <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-success/30 bg-success/10 px-4 py-3">
+        <span className="text-sm text-success">✓ {t("notif.enabled")}</span>
         <button
           onClick={disable}
           disabled={busy}

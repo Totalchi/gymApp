@@ -397,7 +397,7 @@ export default async function DashboardPage() {
                       {d.toLocaleDateString(loc, { weekday: "short", timeZone: "UTC" }).slice(0, 2)}
                     </span>
                     <span
-                      className={`grid size-8 place-items-center rounded-full text-sm font-semibold ${session ? "bg-primary text-primary-fg" : date === today ? "ring-2 ring-primary" : ""}`}
+                      className={`grid size-8 place-items-center rounded-full text-sm font-semibold ${session ? "bg-success text-canvas" : date === today ? "ring-2 ring-primary" : ""}`}
                     >
                       {d.getUTCDate()}
                     </span>
@@ -430,7 +430,7 @@ export default async function DashboardPage() {
             </div>
             <div className="flex items-center justify-between text-xs text-muted">
               <span className="flex items-center gap-1.5">
-                <i className="size-2.5 rounded-full bg-primary" />
+                <i className="size-2.5 rounded-full bg-success" />
                 {t("home.done")}
               </span>
               <span className="flex items-center gap-1.5">

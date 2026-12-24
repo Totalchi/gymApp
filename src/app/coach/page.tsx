@@ -213,7 +213,7 @@ export default async function CoachPage({
                   </span>
                   <span className="flex-1 font-medium">{nameOf(profById.get(r.client_id))}</span>
                   {sessionsThisWeek[r.client_id] ? (
-                    <span className="shrink-0 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-300 ring-1 ring-emerald-500/30">
+                    <span className="shrink-0 rounded-full bg-success/15 px-2 py-0.5 text-[11px] font-medium text-success ring-1 ring-success/30">
                       {sessionsThisWeek[r.client_id]}× {t("coach.thisWeek")}
                     </span>
                   ) : (

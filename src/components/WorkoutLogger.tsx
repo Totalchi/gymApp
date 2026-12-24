@@ -38,6 +38,7 @@ import {
 import type { Job, Kit } from "@/lib/offlineTraining";
 import { useRouter } from "next/navigation";
 import {
+  Link2,
   ArrowLeft,
   Calculator,
   ChevronDown,
@@ -53,7 +54,7 @@ import {
   ZoomIn,
 } from "lucide-react";
 import { ScreenLock } from "./ScreenLock";
-import { afterSet } from "@/lib/supersets";
+import { afterSet, moveLift, roundsOf, runs, supersetTags } from "@/lib/supersets";
 import { validPerformedSet, volumeOf } from "@/lib/training";
 import Image from "next/image";
 import Link from "next/link";
@@ -295,14 +296,11 @@ export function WorkoutLogger({
     setUndo(null);
     setPlateTarget(null);
     setJumpTo(null);
-    setGroups((prev) => {
-      const ni = gi + dir;
-      if (ni < 0 || ni >= prev.length) return prev;
-      const next = [...prev];
-      [next[gi], next[ni]] = [next[ni], next[gi]];
-      return next;
-    });
-    setFocused(gi + dir);
+    const moved = moveLift(groups, gi, dir);
+    if (moved) {
+      setGroups(moved.groups);
+      setFocused(moved.index);
+    }
     closeMenu();
   }
 
@@ -1036,10 +1034,9 @@ export function WorkoutLogger({
     jumpTo != null && groups[jumpTo]?.sets.some((s) => !s.completed)
       ? jumpTo
       : groups.findIndex((g) => g.sets.some((s) => !s.completed));
-  const linked = groups.filter(
-    (g) =>
-      g.superset != null && groups.some((other) => other !== g && other.superset === g.superset),
-  );
+  const blocks = runs(groups);
+  const tags = supersetTags(groups);
+  const shown = Math.min(focused, groups.length - 1);
   const plateGroup = plateTarget ? groups[plateTarget.gi] : undefined;
   const plateSet = plateTarget ? plateGroup?.sets[plateTarget.si] : undefined;
   function openPlates() {
@@ -1133,6 +1130,218 @@ export function WorkoutLogger({
     return () => cancelAnimationFrame(frame);
   }, [groups]);
   const totalSets = groups.reduce((n, g) => n + g.sets.length, 0);
+
+  function renderLift(gi: number) {
+    const g = groups[gi];
+    return (
+      <section
+        hidden={focus && gi !== shown}
+        key={g.exerciseId + gi}
+        id={`lift-${gi}`}
+        className={`card scroll-mt-3 ${focus ? "lift-focus" : ""} ${next === gi ? "border-primary/50" : ""}`}
+      >
+        <header className="flex items-center gap-2 border-b border-line px-3 py-3">
+          <button
+            type="button"
+            onClick={() => openDetail(g.exerciseId)}
+            title={t("wk.viewExercise")}
+            className="group relative h-11 w-11 shrink-0 overflow-hidden rounded-lg bg-white ring-1 ring-line transition hover:ring-primary"
+          >
+            {thumbnail(g) ? (
+              <>
+                <Image
+                  src={thumbnail(g)!}
+                  unoptimized={!!cached}
+                  alt={g.name}
+                  fill
+                  sizes="40px"
+                  className="object-cover"
+                />
+                <span className="absolute inset-0 flex items-center justify-center bg-black/0 text-transparent transition group-hover:bg-black/40 group-hover:text-white">
+                  <ZoomIn size={18} />
+                </span>
+              </>
+            ) : (
+              <div className="flex h-full w-full items-center justify-center">
+                <Dumbbell className="text-slate-700" size={22} />
+              </div>
+            )}
+          </button>
+          <div className="min-w-0 flex-1">
+            <button
+              type="button"
+              onClick={() => openDetail(g.exerciseId)}
+              className="block max-w-full break-words text-left font-semibold hover:text-primary"
+            >
+              {tags[gi] && (
+                <span className="mr-1.5 inline-block rounded-md bg-superset/15 px-1.5 text-xs font-bold leading-5 text-superset">
+                  {tags[gi]}
+                </span>
+              )}
+              {g.name}
+            </button>
+            {g.unilateral && g.sets.some(isStandard) && (
+              <span className="text-[11px] font-medium text-warning">{t("wk.perSide")}</span>
+            )}
+          </div>
+          {g.sets.length > 0 && g.sets.every((s) => s.completed) && (
+            <span
+              title={t("wk.exerciseDone")}
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-success/15 text-xs font-bold text-success ring-1 ring-success/30"
+            >
+              ✓
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => startRest(g.restSeconds ?? (restDuration || 120))}
+            title={t("wk.startRest")}
+            className="flex shrink-0 items-center gap-1 rounded-lg border border-line px-2.5 py-1.5 text-xs font-medium text-muted transition hover:border-primary hover:text-primary"
+          >
+            <Timer size={14} /> {fmtTime(g.restSeconds ?? (restDuration || 120))}
+          </button>
+          <div className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmRemoveIdx(null);
+                setMenuIdx(menuIdx === gi ? null : gi);
+              }}
+              title={t("wk.exerciseMenu")}
+              className="rounded-lg border border-line px-2.5 py-1.5 text-xs font-bold text-muted transition hover:border-primary hover:text-primary"
+            >
+              <Ellipsis size={18} />
+            </button>
+            {menuIdx === gi && (
+              <>
+                <div className="fixed inset-0 z-20" onClick={closeMenu} />
+                <div className="absolute right-0 top-full z-30 mt-1 w-52 card p-1 text-sm shadow-[var(--shadow-lg)]">
+                  <button
+                    type="button"
+                    disabled={!moveLift(groups, gi, -1)}
+                    onClick={() => moveGroup(gi, -1)}
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left transition hover:bg-surface2 disabled:opacity-40"
+                  >
+                    ↑ {t("wk.moveUp")}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!moveLift(groups, gi, 1)}
+                    onClick={() => moveGroup(gi, 1)}
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left transition hover:bg-surface2 disabled:opacity-40"
+                  >
+                    ↓ {t("wk.moveDown")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSwapIdx(gi);
+                      closeMenu();
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left transition hover:bg-surface2"
+                  >
+                    ↔ {t("wk.swap")}
+                    {g.sets.some((s) => s.completed) && (
+                      <span className="mt-1 block text-xs text-muted">
+                        {en ? "Logged sets stay here" : "Afgevinkte sets blijven staan"}
+                      </span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      confirmRemoveIdx === gi ? removeGroup(gi) : setConfirmRemoveIdx(gi)
+                    }
+                    className={`flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left font-medium transition ${
+                      confirmRemoveIdx === gi
+                        ? "bg-danger/15 text-danger"
+                        : "text-danger hover:bg-danger/10"
+                    }`}
+                  >
+                    ✕ {confirmRemoveIdx === gi ? t("wk.confirmRemove") : t("wk.removeExercise")}
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </header>
+        {coachTips.some((n) => n.exercise_id === g.exerciseId) && (
+          <details className="px-3 py-1">
+            <summary className="text-primary text-sm py-3 cursor-pointer">
+              {en ? "Coach feedback" : "Feedback van je coach"}
+            </summary>
+            <FeedbackList
+              notes={coachTips.filter((n) => n.exercise_id === g.exerciseId).slice(0, 5)}
+              en={en}
+              unit={unit}
+            />
+          </details>
+        )}
+
+        {g.instruction && (
+          <p className="border-b border-line px-4 py-2 text-sm text-muted whitespace-pre-wrap">
+            {g.instruction}
+          </p>
+        )}
+        {g.sets.every(isStandard) && (
+          <LiftTools
+            owner={owner}
+            exerciseId={g.exerciseId}
+            before={performedAt}
+            rows={g.sets}
+            previous={g.previous}
+            planned={g.planned}
+            target={g.repTarget}
+            editing={editing}
+            prefs={prefs[g.exerciseId] ?? {}}
+            step={prefs[g.exerciseId]?.step ?? defaultStep}
+            change={(p) => changePrefs(g.exerciseId, p)}
+            add={(sets) => {
+              const merged = [...g.sets];
+              for (const row of sets) {
+                const at = merged.findIndex(
+                  (r) =>
+                    r.setType !== "warmup" ||
+                    (!r.completed && Number(r.weight) > Number(row.weight)),
+                );
+                merged.splice(at < 0 ? merged.length : at, 0, row);
+              }
+              changeRows(gi, merged);
+            }}
+          />
+        )}
+        <SetEditor
+          gi={gi}
+          rows={g.sets}
+          previous={g.previous}
+          targetRir={g.targetRir}
+          target={g.repTarget}
+          editing={editing}
+          step={prefs[g.exerciseId]?.step ?? defaultStep}
+          onStep={(value) => changePrefs(g.exerciseId, { step: value })}
+          onApply={(si) =>
+            changeRows(
+              gi,
+              g.sets.map((row, index) =>
+                index <= si || row.completed || row.setType !== "normal"
+                  ? row
+                  : { ...g.sets[si], rir: "", completed: false },
+              ),
+            )
+          }
+          onCopy={(si, field) => changeRows(gi, copyForward(g.sets, si, field))}
+          onChange={(si, patch) => patchSet(gi, si, patch)}
+          onSelectWeight={(si) => setPlateTarget({ gi, si })}
+          onMode={(si, mode) => switchMode(gi, si, mode)}
+          onCheck={(si) => toggleComplete(gi, si)}
+          onAdd={() => addSet(gi)}
+          onRepeat={(delta) => addSet(gi, true, delta)}
+          onRemove={(si) => removeSet(gi, si)}
+          onWarmup={() => addWarmup(gi)}
+        />
+      </section>
+    );
+  }
 
   return (
     <div
@@ -1353,20 +1562,35 @@ export function WorkoutLogger({
               <h2 className="text-xl font-bold">{t("log.first")}</h2>
             </div>
           )}
-          {groups.map((g, gi) => (
-            <section
-              hidden={focus && gi !== Math.min(focused, groups.length - 1)}
-              key={g.exerciseId + gi}
-              id={`lift-${gi}`}
-              className={`card scroll-mt-3 ${focus ? "lift-focus" : ""} ${next === gi ? "border-primary/50" : ""}`}
-            >
-              {linked.includes(g) && (
-                <div className="flex flex-wrap items-center justify-between gap-1 rounded-t-2xl bg-primary/10 px-3 py-2 text-xs text-primary">
-                  <strong>
-                    Superset {g.superset} · {t("log.round")}
-                  </strong>
+          {blocks.map((run) => {
+            const superset = run.superset;
+            if (superset == null) return renderLift(run.members[0]);
+            const rounds = roundsOf(groups, superset);
+            return (
+              // div, geen section: elke oefening blijft een eigen sectie.
+              <div
+                key={"superset" + run.members[0]}
+                role="group"
+                aria-label={"Superset " + tags[run.members[0]]![0]}
+                hidden={focus && !run.members.includes(shown)}
+                className="superset-block rounded-[20px] border border-superset/40 bg-superset/10 p-1.5"
+              >
+                <div className="flex items-center justify-between gap-3 px-2 py-1 text-xs">
+                  <div className="flex min-h-11 min-w-0 items-center gap-2">
+                    <Link2 size={16} aria-hidden="true" className="text-superset" />
+                    <p className="min-w-0">
+                      <strong className="block text-sm text-superset">
+                        Superset {tags[run.members[0]]![0]}
+                      </strong>
+                      <span className="tabular-nums text-muted">
+                        {rounds.done >= rounds.total
+                          ? t("log.roundsDone")
+                          : `${t("log.roundOf")} ${rounds.done + 1}/${rounds.total} · ${t("log.round").toLowerCase()}`}
+                      </span>
+                    </p>
+                  </div>
                   {!editing && (
-                    <label className="flex min-h-11 items-center gap-1">
+                    <label className="flex min-h-11 max-w-[45%] items-center gap-2 text-muted">
                       <input
                         className="size-4"
                         type="checkbox"
@@ -1385,204 +1609,25 @@ export function WorkoutLogger({
                     </label>
                   )}
                 </div>
-              )}
-              <header className="flex items-center gap-2 border-b border-line px-3 py-3">
-                <button
-                  type="button"
-                  onClick={() => openDetail(g.exerciseId)}
-                  title={t("wk.viewExercise")}
-                  className="group relative h-11 w-11 shrink-0 overflow-hidden rounded-lg bg-white ring-1 ring-line transition hover:ring-primary"
-                >
-                  {thumbnail(g) ? (
-                    <>
-                      <Image
-                        src={thumbnail(g)!}
-                        unoptimized={!!cached}
-                        alt={g.name}
-                        fill
-                        sizes="40px"
-                        className="object-cover"
-                      />
-                      <span className="absolute inset-0 flex items-center justify-center bg-black/0 text-transparent transition group-hover:bg-black/40 group-hover:text-white">
-                        <ZoomIn size={18} />
-                      </span>
-                    </>
-                  ) : (
-                    <div className="flex h-full w-full items-center justify-center">
-                      <Dumbbell className="text-slate-700" size={22} />
-                    </div>
-                  )}
-                </button>
-                <div className="min-w-0 flex-1">
-                  <button
-                    type="button"
-                    onClick={() => openDetail(g.exerciseId)}
-                    className="block max-w-full break-words text-left font-semibold hover:text-primary"
-                  >
-                    {g.name}
-                  </button>
-                  {g.unilateral && g.sets.some(isStandard) && (
-                    <span className="text-[11px] font-medium text-warning">{t("wk.perSide")}</span>
-                  )}
-                </div>
-                {g.sets.length > 0 && g.sets.every((s) => s.completed) && (
-                  <span
-                    title={t("wk.exerciseDone")}
-                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-xs font-bold text-emerald-400 ring-1 ring-emerald-500/30"
-                  >
-                    ✓
-                  </span>
+                {focus && (
+                  <div className="mb-1.5 flex gap-1.5">
+                    {run.members.map((i) => (
+                      <button
+                        key={i}
+                        type="button"
+                        aria-pressed={i === shown}
+                        onClick={() => goTo(i)}
+                        className="min-h-11 min-w-0 flex-1 truncate rounded-xl bg-surface px-2 text-xs font-semibold text-muted aria-pressed:bg-superset/20 aria-pressed:text-fg"
+                      >
+                        <span className="text-superset">{tags[i]}</span> {groups[i].name}
+                      </button>
+                    ))}
+                  </div>
                 )}
-                <button
-                  type="button"
-                  onClick={() => startRest(g.restSeconds ?? (restDuration || 120))}
-                  title={t("wk.startRest")}
-                  className="flex shrink-0 items-center gap-1 rounded-lg border border-line px-2.5 py-1.5 text-xs font-medium text-muted transition hover:border-primary hover:text-primary"
-                >
-                  <Timer size={14} /> {fmtTime(g.restSeconds ?? (restDuration || 120))}
-                </button>
-                <div className="relative shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setConfirmRemoveIdx(null);
-                      setMenuIdx(menuIdx === gi ? null : gi);
-                    }}
-                    title={t("wk.exerciseMenu")}
-                    className="rounded-lg border border-line px-2.5 py-1.5 text-xs font-bold text-muted transition hover:border-primary hover:text-primary"
-                  >
-                    <Ellipsis size={18} />
-                  </button>
-                  {menuIdx === gi && (
-                    <>
-                      <div className="fixed inset-0 z-20" onClick={closeMenu} />
-                      <div className="absolute right-0 top-full z-30 mt-1 w-52 card p-1 text-sm shadow-[var(--shadow-lg)]">
-                        <button
-                          type="button"
-                          disabled={gi === 0}
-                          onClick={() => moveGroup(gi, -1)}
-                          className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left transition hover:bg-surface2 disabled:opacity-40"
-                        >
-                          ↑ {t("wk.moveUp")}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={gi === groups.length - 1}
-                          onClick={() => moveGroup(gi, 1)}
-                          className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left transition hover:bg-surface2 disabled:opacity-40"
-                        >
-                          ↓ {t("wk.moveDown")}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSwapIdx(gi);
-                            closeMenu();
-                          }}
-                          className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left transition hover:bg-surface2"
-                        >
-                          ↔ {t("wk.swap")}
-                          {g.sets.some((s) => s.completed) && (
-                            <span className="mt-1 block text-xs text-muted">
-                              {en ? "Logged sets stay here" : "Afgevinkte sets blijven staan"}
-                            </span>
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            confirmRemoveIdx === gi ? removeGroup(gi) : setConfirmRemoveIdx(gi)
-                          }
-                          className={`flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left font-medium transition ${
-                            confirmRemoveIdx === gi
-                              ? "bg-danger/15 text-danger"
-                              : "text-danger hover:bg-danger/10"
-                          }`}
-                        >
-                          ✕{" "}
-                          {confirmRemoveIdx === gi ? t("wk.confirmRemove") : t("wk.removeExercise")}
-                        </button>
-                      </div>
-                    </>
-                  )}
-                </div>
-              </header>
-              {coachTips.some((n) => n.exercise_id === g.exerciseId) && (
-                <details className="px-3 py-1">
-                  <summary className="text-primary text-sm py-3 cursor-pointer">
-                    {en ? "Coach feedback" : "Feedback van je coach"}
-                  </summary>
-                  <FeedbackList
-                    notes={coachTips.filter((n) => n.exercise_id === g.exerciseId).slice(0, 5)}
-                    en={en}
-                    unit={unit}
-                  />
-                </details>
-              )}
-
-              {g.instruction && (
-                <p className="border-b border-line px-4 py-2 text-sm text-muted whitespace-pre-wrap">
-                  {g.instruction}
-                </p>
-              )}
-              {g.sets.every(isStandard) && (
-                <LiftTools
-                  owner={owner}
-                  exerciseId={g.exerciseId}
-                  before={performedAt}
-                  rows={g.sets}
-                  previous={g.previous}
-                  planned={g.planned}
-                  target={g.repTarget}
-                  editing={editing}
-                  prefs={prefs[g.exerciseId] ?? {}}
-                  step={prefs[g.exerciseId]?.step ?? defaultStep}
-                  change={(p) => changePrefs(g.exerciseId, p)}
-                  add={(sets) => {
-                    const merged = [...g.sets];
-                    for (const row of sets) {
-                      const at = merged.findIndex(
-                        (r) =>
-                          r.setType !== "warmup" ||
-                          (!r.completed && Number(r.weight) > Number(row.weight)),
-                      );
-                      merged.splice(at < 0 ? merged.length : at, 0, row);
-                    }
-                    changeRows(gi, merged);
-                  }}
-                />
-              )}
-              <SetEditor
-                gi={gi}
-                rows={g.sets}
-                previous={g.previous}
-                targetRir={g.targetRir}
-                target={g.repTarget}
-                editing={editing}
-                step={prefs[g.exerciseId]?.step ?? defaultStep}
-                onStep={(value) => changePrefs(g.exerciseId, { step: value })}
-                onApply={(si) =>
-                  changeRows(
-                    gi,
-                    g.sets.map((row, index) =>
-                      index <= si || row.completed || row.setType !== "normal"
-                        ? row
-                        : { ...g.sets[si], rir: "", completed: false },
-                    ),
-                  )
-                }
-                onCopy={(si, field) => changeRows(gi, copyForward(g.sets, si, field))}
-                onChange={(si, patch) => patchSet(gi, si, patch)}
-                onSelectWeight={(si) => setPlateTarget({ gi, si })}
-                onMode={(si, mode) => switchMode(gi, si, mode)}
-                onCheck={(si) => toggleComplete(gi, si)}
-                onAdd={() => addSet(gi)}
-                onRepeat={(delta) => addSet(gi, true, delta)}
-                onRemove={(si) => removeSet(gi, si)}
-                onWarmup={() => addWarmup(gi)}
-              />
-            </section>
-          ))}
+                <div className="space-y-1.5">{run.members.map(renderLift)}</div>
+              </div>
+            );
+          })}
 
           <button
             type="button"

@@ -312,7 +312,7 @@ export function Trial() {
               className={
                 "h-1.5 flex-1 rounded-full " +
                 (i < s.scores.length
-                  ? "bg-emerald-400"
+                  ? "bg-success"
                   : i === s.task
                     ? "bg-primary"
                     : "bg-surface2")

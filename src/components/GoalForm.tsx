@@ -215,14 +215,14 @@ export function GoalForm({
                 </div>
                 <div className="h-3 w-full overflow-hidden rounded-full bg-surface2">
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-500"
+                    className="h-full rounded-full bg-success"
                     style={{ width: `${pct}%` }}
                   />
                 </div>
                 <p className="mt-1.5 text-sm text-muted">
                   {current != null ? fmt(current) : "—"} / {fmt(g.target)}{" "}
                   {reached && (
-                    <span className="font-semibold text-emerald-400">{t("goals.reached")}</span>
+                    <span className="font-semibold text-success">{t("goals.reached")}</span>
                   )}
                 </p>
               </div>

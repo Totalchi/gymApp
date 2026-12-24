@@ -154,7 +154,7 @@ export default async function HistoryPage({
                     <p className="font-semibold">
                       {s.day_name ?? "Workout"}
                       {!s.completed_at && (
-                        <span className="ml-2 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-300 ring-1 ring-amber-500/30">
+                        <span className="ml-2 rounded-full bg-warning/15 px-2 py-0.5 text-[11px] font-medium text-warning ring-1 ring-warning/30">
                           {t("hist.inProgress")}
                         </span>
                       )}

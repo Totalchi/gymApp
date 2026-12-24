@@ -202,7 +202,7 @@ export function PhotoForm({ today, initial }: { today: string; initial: Photo[] 
                     <button
                       className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
                         p.shared_with_coach
-                          ? "bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30"
+                          ? "bg-success/15 text-success ring-1 ring-success/30"
                           : "bg-surface2 text-faint ring-1 ring-line"
                       }`}
                     >

@@ -36,7 +36,7 @@ export function LikeButton({
       type="button"
       onClick={onClick}
       className={`flex items-center gap-1 transition active:scale-95 ${
-        liked ? "text-rose-400" : "text-muted hover:text-rose-400"
+        liked ? "text-danger" : "text-muted hover:text-danger"
       }`}
     >
       <span className={liked ? "animate-pop" : ""}>{liked ? "♥" : "♡"}</span> {count}

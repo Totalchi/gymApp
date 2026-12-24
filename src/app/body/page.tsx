@@ -134,7 +134,7 @@ export default async function BodyPage({
                     {points[0].label} → {points.at(-1)!.label} · {points.length}{" "}
                     {lang === "en" ? "measurements" : "metingen"}
                   </p>
-                  <LineChart points={points} unit={suffix} color="#34d399" />
+                  <LineChart points={points} unit={suffix} color="var(--c-success)" />
                 </details>
               );
             })}
