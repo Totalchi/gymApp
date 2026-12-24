@@ -1,7 +1,7 @@
 "use client";
 import { SearchLabel } from "./ExerciseGuide";
 
-import { createClient } from "@/lib/supabase/client";
+import { openDb } from "@/lib/supabase/lazy";
 import { alternatives } from "@/lib/gear";
 import type { Kit } from "@/lib/offlineTraining";
 import { setPresets } from "@/lib/setEntry";
@@ -69,8 +69,8 @@ export function ExercisePicker({
   useEffect(() => {
     if (!replacing || kit) return;
     const controller = new AbortController();
-    const supabase = createClient();
     void (async () => {
+      const supabase = await openDb();
       const { data: source } = await supabase
         .from("exercises")
         .select("*")

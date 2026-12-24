@@ -3,12 +3,14 @@ import { TrainingSummary } from "@/components/TrainingSummary";
 import { displayKg } from "@/lib/units";
 import { gymDay, volumeOf } from "@/lib/training";
 import Link from "next/link";
+import { ProgressTabs } from "@/components/ProgressTabs";
 import { createClient } from "@/lib/supabase/server";
 import { Header } from "@/components/Header";
 import { LineChart, type ChartPoint } from "@/components/LineChart";
 import { getT, getUnit } from "@/lib/serverLang";
 
 const RANGES: { key: string; days: number | null }[] = [
+  { key: "7d", days: 7 },
   { key: "30d", days: 30 },
   { key: "3m", days: 90 },
   { key: "1y", days: 365 },
@@ -27,7 +29,7 @@ export default async function StatsPage({
 
   const params = await searchParams;
   const range = RANGES.find((r) => r.key === params.range)?.key ?? "all";
-  const rangeDays = (RANGES.find((r) => r.key === range) ?? RANGES[3]).days;
+  const rangeDays = (RANGES.find((r) => r.key === range) ?? RANGES[RANGES.length - 1]).days;
   const cutoff = rangeDays != null ? new Date(Date.now() - rangeDays * 864e5).toISOString() : null;
 
   // Server-side aggregaties (snel); val terug op client-tellen vóór migratie 0020.
@@ -182,47 +184,25 @@ export default async function StatsPage({
   return (
     <>
       <Header email={user?.email} />
-      <main className="mx-auto max-w-3xl px-4 py-8">
-        <div className="mb-6 flex items-center justify-between">
-          <h1 className="text-3xl font-bold">{t("stats.title")}</h1>
-          <a
-            href="/api/export"
-            className="rounded-lg border border-line px-3 py-1.5 text-sm text-fg transition hover:border-primary hover:text-primary"
-          >
-            {t("stats.export")}
-          </a>
+      <main className="mx-auto max-w-3xl px-4 py-5">
+        <h1 className="text-3xl font-bold">{t("prog.title")}</h1>
+        <ProgressTabs view="stats" range={range} />
+        <div className="flex flex-wrap items-center justify-between gap-1 sm:justify-start">
+          {RANGES.map((r) => (
+            <a
+              key={r.key}
+              aria-current={range === r.key ? "page" : undefined}
+              href={`/stats?range=${r.key}`}
+              className="inline-flex min-h-11 items-center justify-center border-b-2 border-transparent px-1 text-xs font-semibold text-muted aria-[current=page]:border-primary aria-[current=page]:text-primary sm:px-4 sm:text-sm"
+            >
+              {r.key === "7d" ? (lang === "en" ? "7 days" : "7 dagen") : t(`range.${r.key}`)}
+            </a>
+          ))}
         </div>
-
-        <div className="flex justify-between gap-3 mb-4 text-sm">
-          <Link href="/compare" className="min-h-11 inline-flex items-center text-primary">
-            {lang === "en" ? "Compare" : "Vergelijken"} →
-          </Link>
-          <Link href="/transfer" className="min-h-11 inline-flex items-center text-primary">
-            {lang === "en" ? "Backup and import" : "Back-up en import"} →
-          </Link>
-        </div>
-        <section className="mb-5 card-flat p-4">
+        <section className="mb-5 mt-4 card-flat p-4">
           <h2 className="font-semibold mb-3">
             {lang === "en" ? "Your training" : "Jouw trainingen"}
           </h2>
-          <div className="mb-4">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {RANGES.map((r) => (
-                <a
-                  key={r.key}
-                  aria-current={range === r.key ? "page" : undefined}
-                  href={`/stats?range=${r.key}`}
-                  className={`rounded-full inline-flex items-center justify-center min-h-11 px-1 text-sm font-medium ring-1 transition ${
-                    range === r.key
-                      ? "bg-primary text-primary-fg ring-primary"
-                      : "text-muted ring-line hover:bg-surface2"
-                  }`}
-                >
-                  {t(`range.${r.key}`)}
-                </a>
-              ))}
-            </div>
-          </div>
           {summary ? (
             <TrainingSummary data={summary} unit={unit} en={lang === "en"} />
           ) : (
@@ -325,7 +305,9 @@ export default async function StatsPage({
                   <div className="h-4 flex-1 overflow-hidden rounded-full bg-surface2">
                     <div
                       className="h-full rounded-full bg-primary"
-                      style={{ width: `${Math.max(3, (vol / maxMuscle) * 100)}%` }}
+                      style={{
+                        width: `${Math.max(3, (vol / maxMuscle) * 100)}%`,
+                      }}
                     />
                   </div>
                   <span className="w-24 shrink-0 text-right text-xs tabular-nums text-faint">
@@ -336,6 +318,35 @@ export default async function StatsPage({
             </div>
           )}
         </section>
+
+        <nav
+          aria-label={lang === "en" ? "More about your progress" : "Meer over je vooruitgang"}
+          className="card-flat mt-5 divide-y divide-line text-sm font-medium"
+        >
+          {[
+            ["/achievements", t("ach.title")],
+            ["/compare", lang === "en" ? "Compare" : "Vergelijken"],
+            ["/transfer", lang === "en" ? "Backup and import" : "Back-up en import"],
+          ].map(([href, label]) => (
+            <Link
+              key={href}
+              href={href}
+              prefetch={false}
+              className="flex min-h-12 items-center justify-between px-4"
+            >
+              {label}
+              <span aria-hidden="true" className="text-faint">
+                ›
+              </span>
+            </Link>
+          ))}
+          <a href="/api/export" className="flex min-h-12 items-center justify-between px-4">
+            {t("stats.export")}
+            <span aria-hidden="true" className="text-faint">
+              ↓
+            </span>
+          </a>
+        </nav>
       </main>
     </>
   );

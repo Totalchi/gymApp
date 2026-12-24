@@ -59,7 +59,7 @@ import { validPerformedSet, volumeOf } from "@/lib/training";
 import Image from "next/image";
 import Link from "next/link";
 import { autosaveWorkout, saveWorkout } from "@/app/workout/actions";
-import { createClient } from "@/lib/supabase/client";
+import { openDb } from "@/lib/supabase/lazy";
 import { useUnit } from "@/components/UnitProvider";
 import { useT, useLang } from "@/components/LangProvider";
 import { ShortSession } from "./ShortSession";
@@ -318,12 +318,10 @@ export function WorkoutLogger({
       setDetailEx(cached.exercises.find((ex) => ex.id === exerciseId) ?? null);
       return;
     }
-    const supabase = createClient();
-    const { data } = await supabase
-      .from("exercises")
-      .select("*")
-      .eq("id", exerciseId)
-      .maybeSingle();
+    const data = await openDb()
+      .then((db) => db.from("exercises").select("*").eq("id", exerciseId).maybeSingle())
+      .then((res) => res.data)
+      .catch(() => null);
     if (data) setDetailEx(data as Exercise);
   }
 
@@ -383,7 +381,8 @@ export function WorkoutLogger({
       );
       return;
     }
-    const supabase = createClient();
+    const supabase = await openDb().catch(() => null);
+    if (!supabase) return;
     const {
       data: { user },
     } = await supabase.auth.getUser();

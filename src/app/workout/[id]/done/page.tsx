@@ -29,31 +29,40 @@ export default async function WorkoutDonePage({
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
-  const { t, lang } = await getT();
-  const unit = await getUnit();
-
-  const { data: session } = await supabase
-    .from("workout_sessions")
-    .select("id, day_name, performed_at, duration_seconds,notes,workout_targets(plan)")
-    .eq("user_id", user.id)
-    .not("completed_at", "is", null)
-    .eq("id", id)
-    .single();
-  if (!session) notFound();
-
-  const thisSets = await allPages((from, to) =>
+  const [{ t, lang }, unit, { data: session }, thisSets, dates] = await Promise.all([
+    getT(),
+    getUnit(),
     supabase
-      .from("workout_sets")
-      .select(
-        "exercise_id, exercise_name, weight, reps, rir, set_type, unilateral, position, measurement,left_reps,right_reps,elapsed_s,distance_m,input_unit",
-      )
-      .eq("session_id", id)
-      .eq("completed", true)
-      .order("position")
-      .order("set_number")
-      .order("id")
-      .range(from, to),
-  );
+      .from("workout_sessions")
+      .select("id, day_name, performed_at, duration_seconds,notes,workout_targets(plan)")
+      .eq("user_id", user.id)
+      .not("completed_at", "is", null)
+      .eq("id", id)
+      .single(),
+    allPages((from, to) =>
+      supabase
+        .from("workout_sets")
+        .select(
+          "exercise_id, exercise_name, weight, reps, rir, set_type, unilateral, position, measurement,left_reps,right_reps,elapsed_s,distance_m,input_unit",
+        )
+        .eq("session_id", id)
+        .eq("completed", true)
+        .order("position")
+        .order("set_number")
+        .order("id")
+        .range(from, to),
+    ),
+    allPages((from, to) =>
+      supabase
+        .from("workout_sessions")
+        .select("performed_at")
+        .eq("user_id", user.id)
+        .not("completed_at", "is", null)
+        .order("id")
+        .range(from, to),
+    ),
+  ]);
+  if (!session) notFound();
   const plan = (session.workout_targets as unknown as { plan?: Snapshot })?.plan;
   const sets = thisSets.filter((s) => s.set_type !== "warmup");
   const exerciseIds = Array.from(new Set(sets.map((s) => s.exercise_id)));
@@ -99,22 +108,25 @@ export default async function WorkoutDonePage({
   const en = lang === "en",
     loc = en ? "en-GB" : "nl-BE";
   const amount = (kg: number, precision = 1) =>
-    displayKg(kg, unit, precision).toLocaleString(loc, { maximumFractionDigits: precision }) +
+    displayKg(kg, unit, precision).toLocaleString(loc, {
+      maximumFractionDigits: precision,
+    }) +
     " " +
     unit;
   const labels = en
-    ? { weight: "Heaviest set", volume: "Working volume", e1rm: "Estimated 1RM", reps: "Reps" }
-    : { weight: "Zwaarste set", volume: "Werkvolume", e1rm: "Geschatte 1RM", reps: "Herhalingen" };
+    ? {
+        weight: "Heaviest set",
+        volume: "Working volume",
+        e1rm: "Estimated 1RM",
+        reps: "Reps",
+      }
+    : {
+        weight: "Zwaarste set",
+        volume: "Werkvolume",
+        e1rm: "Geschatte 1RM",
+        reps: "Herhalingen",
+      };
   // Dag-streak (aaneengesloten trainingsdagen, eindigend vandaag/gisteren).
-  const dates = await allPages((from, to) =>
-    supabase
-      .from("workout_sessions")
-      .select("performed_at")
-      .eq("user_id", user.id)
-      .not("completed_at", "is", null)
-      .order("id")
-      .range(from, to),
-  );
   const streak = trainingStreak(
     new Set((dates ?? []).map((d) => gymDay(d.performed_at))),
     gymDay(new Date()),

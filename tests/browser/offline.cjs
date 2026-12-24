@@ -158,6 +158,7 @@ const assert = require("node:assert/strict");
     assert.match(await page.locator("#entry-0-0").innerText(), /80 kg × 11/);
 
     const firstLift = page.locator("#lift-0");
+    await firstLift.getByRole("button", { name: "Setopties", exact: true }).click();
     await firstLift.getByLabel("Meetwijze").selectOption("time");
     await firstLift.getByRole("button", { name: "45 s", exact: true }).click();
     await firstLift.getByLabel("Set afvinken 2").click();
@@ -203,7 +204,10 @@ const assert = require("node:assert/strict");
     await page.getByText("+ Oefening toevoegen", { exact: true }).first().click();
     await page.locator('[type="search"]').fill("rood toestel");
     await page.getByText("Rood toestel 8").waitFor();
-    assert.equal(await page.locator('[role="dialog"]').getByText("Cable Fly").count(), 0);
+    await page
+      .locator('[role="dialog"]')
+      .getByText("Cable Fly")
+      .waitFor({ state: "detached", timeout: 5000 });
     await page.locator('[type="search"]').fill("bankdrukken");
     await page.locator('[role="dialog"]').getByText("Barbell Bench Press", { exact: true }).click();
     await page.locator("#weight-0-0").waitFor();

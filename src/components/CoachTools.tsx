@@ -3,7 +3,7 @@ import { ClipPreview } from "./ClipPreview";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, ChevronDown, LockKeyhole, MessageCircle } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { openDb } from "@/lib/supabase/lazy";
 import {
   clipFields,
   labels,
@@ -114,7 +114,7 @@ export function ShareControls({ rel, name, en }: { rel: Relation; name: string; 
         className="btn-primary px-4 disabled:opacity-50"
         onClick={() =>
           run(async () => {
-            await createClient()
+            await (await openDb())
               .from("coach_clients")
               .update({ share_metrics: metrics, share_photos: photos })
               .eq("id", rel.id)
@@ -160,7 +160,9 @@ export function ReviewForm({
   const recipient = coaches.find((c) => c.id === saved?.relation_id);
   async function save() {
     if (!feeling) return;
-    const { data } = await createClient()
+    const { data } = await (
+      await openDb()
+    )
       .from("training_reviews")
       .upsert(
         {
@@ -204,7 +206,7 @@ export function ReviewForm({
                 className="text-sm min-h-11"
                 onClick={() =>
                   run(async () => {
-                    const { data } = await createClient()
+                    const { data } = await (await openDb())
                       .from("training_reviews")
                       .update({ relation_id: null, wants_reply: false })
                       .eq("session_id", session)
@@ -347,7 +349,7 @@ export function FeedbackList({
               className="text-xs text-primary min-h-11"
               onClick={() =>
                 run(async () => {
-                  await createClient()
+                  await (await openDb())
                     .from("coach_feedback")
                     .update({ seen: true })
                     .eq("id", n.id)
@@ -438,7 +440,9 @@ export function CoachReply({
         onClick={() =>
           run(async () => {
             if (!ref) return;
-            await createClient()
+            await (
+              await openDb()
+            )
               .from("coach_feedback")
               .insert({
                 relation_id: relation,
@@ -466,7 +470,7 @@ export function CoachReply({
         disabled={busy}
         onClick={() =>
           run(async () => {
-            const table = createClient().from("coach_checks");
+            const table = (await openDb()).from("coach_checks");
             if (checked)
               await table
                 .delete()
@@ -525,11 +529,10 @@ function Player({ clip, en }: { clip: Clip; en: boolean }) {
     };
   }, [url, clip.expires_at]);
   async function play() {
-    const { data } = await createClient()
-      .from("coach_clips")
-      .select("mime,content")
-      .eq("id", clip.id)
-      .maybeSingle();
+    const data = await openDb()
+      .then((db) => db.from("coach_clips").select("mime,content").eq("id", clip.id).maybeSingle())
+      .then((res) => res.data)
+      .catch(() => null);
     if (!data) {
       setError(true);
       return;
@@ -607,7 +610,7 @@ export function Videos({
               disabled={busy}
               onClick={() =>
                 run(async () => {
-                  await createClient()
+                  await (await openDb())
                     .from("coach_clips")
                     .delete()
                     .eq("id", c.id)
@@ -696,7 +699,9 @@ export function Videos({
                   reader.onerror = () => reject(Error());
                   reader.readAsDataURL(file);
                 });
-                const { data, error } = await createClient()
+                const { data, error } = await (
+                  await openDb()
+                )
                   .from("coach_clips")
                   .insert({
                     session_id: session,

@@ -3,7 +3,7 @@ import { calendar, type Exceptions } from "@/lib/calendar";
 import { nextDay } from "@/lib/targets";
 import { allPages } from "@/lib/pages";
 import { displayKg } from "@/lib/units";
-import { Activity, PersonStanding, GraduationCap, FolderPlus } from "lucide-react";
+import { GraduationCap, FolderPlus } from "lucide-react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { OfflineAccess } from "@/components/OfflineAccess";
@@ -215,7 +215,11 @@ export default async function DashboardPage() {
 
   const firstName = profile?.display_name?.trim().split(/\s+/)[0] ?? "";
   const hour = Number(
-    now.toLocaleString("nl-BE", { hour: "2-digit", hourCycle: "h23", timeZone: gymZone }),
+    now.toLocaleString("nl-BE", {
+      hour: "2-digit",
+      hourCycle: "h23",
+      timeZone: gymZone,
+    }),
   );
   const greetKey =
     hour < 6
@@ -227,7 +231,11 @@ export default async function DashboardPage() {
           : "greet.evening";
   const stats = [
     { label: t("dash.workouts"), value: totalWorkouts, href: "/history" },
-    { label: t("dash.setsLogged"), value: totalSets.toLocaleString(loc), href: "/progress" },
+    {
+      label: t("dash.setsLogged"),
+      value: totalSets.toLocaleString(loc),
+      href: "/progress",
+    },
     {
       label: t("dash.totalVolume"),
       value: Math.round(displayKg(totalVolume, unit)).toLocaleString(loc) + " " + unit,
@@ -394,7 +402,12 @@ export default async function DashboardPage() {
                 const content = (
                   <>
                     <span className="text-xs text-muted">
-                      {d.toLocaleDateString(loc, { weekday: "short", timeZone: "UTC" }).slice(0, 2)}
+                      {d
+                        .toLocaleDateString(loc, {
+                          weekday: "short",
+                          timeZone: "UTC",
+                        })
+                        .slice(0, 2)}
                     </span>
                     <span
                       className={`grid size-8 place-items-center rounded-full text-sm font-semibold ${session ? "bg-success text-canvas" : date === today ? "ring-2 ring-primary" : ""}`}
@@ -437,17 +450,13 @@ export default async function DashboardPage() {
                 <i className="size-1 rounded-full bg-primary" />
                 {t("home.planned")}
               </span>
-              <Link href="/stats" className="font-semibold text-primary">
-                {t("nav.stats")} →
+              <Link
+                href="/planning"
+                className="inline-flex min-h-11 items-center text-sm font-semibold text-primary"
+              >
+                Planning →
               </Link>
             </div>
-            <Link
-              href="/planning"
-              className="mt-3 flex min-h-11 items-center justify-between rounded-xl bg-primary/10 px-3 text-sm font-semibold text-primary"
-            >
-              <span>{lang === "en" ? "Plan & compare" : "Plannen en vergelijken"}</span>
-              <span aria-hidden="true">→</span>
-            </Link>
           </section>
         </div>
         {upcoming.slice(active ? 0 : 1).map((d) => (
@@ -456,73 +465,10 @@ export default async function DashboardPage() {
             {startDay(d, false)}
           </div>
         ))}
-        <div className="my-2 flex flex-wrap items-center justify-between gap-2">
+        <div className="my-2">
           {(active || plan || repeat || finishedToday || scheduled.length > 0) && free(false)}
-          <Link
-            className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-primary"
-            href="/templates"
-          >
-            {t("nav.programs")} →
-          </Link>
         </div>
-        <div className="mb-3 grid grid-cols-2 gap-3">
-          <Link
-            className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-primary/25 bg-primary/10 px-2 text-sm font-semibold text-primary"
-            href="/progress?view=map&range=7d"
-            prefetch={false}
-          >
-            <PersonStanding size={19} />
-            {lang === "en" ? "Muscle map" : "Spierkaart"}
-          </Link>
-          <Link
-            className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-primary/25 bg-primary/10 px-2 text-sm font-semibold text-primary"
-            href="/progress?view=coach"
-            prefetch={false}
-          >
-            <Activity size={19} />
-            {lang === "en" ? "Training coach" : "Trainingscoach"}
-          </Link>
-        </div>
-        {totalWorkouts > 0 && (
-          <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {stats.map((s) => (
-              <Link key={s.href} href={s.href} className="card-flat p-3 hover:border-primary">
-                <p className="text-lg font-bold tabular-nums sm:text-xl">{s.value}</p>
-                <p className="text-xs text-muted">{s.label}</p>
-              </Link>
-            ))}
-          </div>
-        )}
         <h2 className="mb-3 text-xl font-bold">{t("dash.title")}</h2>
-        <Link
-          href="/start"
-          className="card-flat mb-3 flex min-h-14 items-center justify-between gap-2 p-4 text-sm"
-        >
-          <span>
-            <strong className="block text-base text-primary">
-              {lang === "en" ? "Quick start" : "Snelle start"}
-            </strong>
-            {lang === "en"
-              ? "Build a routine around your days, time and equipment."
-              : "Maak een schema op basis van je dagen, tijd en materiaal."}
-          </span>
-          <span className="text-xl text-primary">→</span>
-        </Link>
-        {/* Nieuw schema (inklapbaar zodat het dashboard rustig blijft) */}
-        <details className="group mb-4 overflow-hidden card-flat">
-          <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-4 font-semibold">
-            <span>+ {t("dash.newSchema")}</span>
-            <span className="text-faint transition group-open:rotate-180">⌄</span>
-          </summary>
-          <form action={createRoutine} className="flex flex-col gap-3 px-5 pb-5 sm:flex-row">
-            <input name="name" required placeholder={t("dash.namePh")} className="flex-1 input" />
-            <input name="description" placeholder={t("dash.descPh")} className="flex-1 input" />
-            <button type="submit" className="btn-primary">
-              {t("dash.create")}
-            </button>
-          </form>
-        </details>
-
         {all.length === 0 ? (
           <div className="card-flat p-6 text-center">
             <h2 className="mt-2 text-xl font-bold">{t("onb.title")}</h2>
@@ -661,6 +607,62 @@ export default async function DashboardPage() {
                 </form>
               </div>
             </details>
+          </div>
+        )}
+        {/* Alle manieren om een schema te maken, samen en ingeklapt. */}
+        <details className="group mt-4 overflow-hidden card-flat">
+          <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between px-5 font-semibold">
+            <span>+ {t("dash.newSchema")}</span>
+            <span className="text-faint transition group-open:rotate-180">⌄</span>
+          </summary>
+          <div className="divide-y divide-line border-t border-line">
+            {all.length > 0 && (
+              <Link
+                href="/start"
+                prefetch={false}
+                className="flex min-h-14 items-center justify-between gap-2 px-5 py-3 text-sm"
+              >
+                <span>
+                  <strong className="block text-primary">
+                    {lang === "en" ? "Quick start" : "Snelle start"}
+                  </strong>
+                  {lang === "en"
+                    ? "Based on your days, time and equipment."
+                    : "Op basis van je dagen, tijd en materiaal."}
+                </span>
+                <span aria-hidden="true" className="text-primary">
+                  →
+                </span>
+              </Link>
+            )}
+            <Link
+              href="/templates"
+              prefetch={false}
+              className="flex min-h-14 items-center justify-between px-5 text-sm font-semibold text-primary"
+            >
+              {t("nav.programs")}
+              <span aria-hidden="true">→</span>
+            </Link>
+          </div>
+          <form
+            action={createRoutine}
+            className="flex flex-col gap-3 border-t border-line px-5 py-5 sm:flex-row"
+          >
+            <input name="name" required placeholder={t("dash.namePh")} className="flex-1 input" />
+            <input name="description" placeholder={t("dash.descPh")} className="flex-1 input" />
+            <button type="submit" className="btn-primary">
+              {t("dash.create")}
+            </button>
+          </form>
+        </details>
+        {totalWorkouts > 0 && (
+          <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {stats.map((s) => (
+              <Link key={s.href} href={s.href} className="card-flat p-3 hover:border-primary">
+                <p className="text-lg font-bold tabular-nums sm:text-xl">{s.value}</p>
+                <p className="text-xs text-muted">{s.label}</p>
+              </Link>
+            ))}
           </div>
         )}
       </main>

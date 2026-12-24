@@ -12,7 +12,18 @@ import { MeasuredFields, LoadHint } from "./MeasuredFields";
 import { toKg } from "@/lib/units";
 import { computeRir } from "@/lib/rir";
 import { useState } from "react";
-import { Check, ChevronDown, Copy, Flame, Minus, Plus, Repeat2, Trash2, Undo2 } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  Copy,
+  Flame,
+  Minus,
+  Plus,
+  Repeat2,
+  SlidersHorizontal,
+  Trash2,
+  Undo2,
+} from "lucide-react";
 import { useLang, useT } from "./LangProvider";
 import { useUnit } from "./UnitProvider";
 import { SET_TYPES, type SetType } from "@/lib/types";
@@ -141,6 +152,8 @@ export function SetEditor({
     unit = useUnit();
   const [chosen, setChosen] = useState<number | null>(null);
   const [invalid, setInvalid] = useState<number | null>(null);
+  // Zelden nodig tijdens het loggen; blijft open voor deze oefening als je het opent.
+  const [options, setOptions] = useState(false);
   const open = rows.findIndex((s) => !s.completed);
   const active =
     chosen === -1
@@ -331,6 +344,17 @@ export function SetEditor({
                   {copy.reps}
                 </button>
               )}
+              <button
+                type="button"
+                aria-label={en ? "Set options" : "Setopties"}
+                aria-expanded={options}
+                aria-controls={options ? "options-" + gi : undefined}
+                onClick={() => setOptions(!options)}
+                className="ml-auto flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-xl text-xs font-semibold text-muted aria-expanded:bg-primary/10 aria-expanded:text-primary"
+              >
+                {!isStandard(row) && labelFor(row.measurement ?? "standard", en)}
+                <SlidersHorizontal size={17} />
+              </button>
               {row.completed && (
                 <button
                   type="button"
@@ -341,28 +365,96 @@ export function SetEditor({
                 </button>
               )}
             </div>
-            <label className="relative mb-2 flex min-h-11 items-center justify-between gap-2 rounded-xl bg-canvas px-3 text-xs font-medium text-muted focus-within:ring-2 focus-within:ring-primary">
-              <span>{en ? "Track" : "Meten"}</span>
-              <span className="flex items-center gap-1 text-right font-semibold text-primary">
-                {labelFor(row.measurement ?? "standard", en)} <ChevronDown size={14} />
-              </span>
-              <select
-                aria-label={en ? "Measurement" : "Meetwijze"}
-                disabled={row.completed}
-                className="absolute inset-0 w-full cursor-pointer opacity-0"
-                value={row.measurement ?? "standard"}
-                onChange={(e) => {
-                  setInvalid(null);
-                  onMode(si, e.target.value as Mode);
-                }}
-              >
-                {modes.map((m) => (
-                  <option key={m} value={m}>
-                    {labelFor(m, en)}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {options && (
+              <div id={"options-" + gi} className="mb-2">
+                <label className="relative mb-2 flex min-h-11 items-center justify-between gap-2 rounded-xl bg-canvas px-3 text-xs font-medium text-muted focus-within:ring-2 focus-within:ring-primary">
+                  <span>{en ? "Track" : "Meten"}</span>
+                  <span className="flex items-center gap-1 text-right font-semibold text-primary">
+                    {labelFor(row.measurement ?? "standard", en)} <ChevronDown size={14} />
+                  </span>
+                  <select
+                    aria-label={en ? "Measurement" : "Meetwijze"}
+                    disabled={row.completed}
+                    className="absolute inset-0 w-full cursor-pointer opacity-0"
+                    value={row.measurement ?? "standard"}
+                    onChange={(e) => {
+                      setInvalid(null);
+                      onMode(si, e.target.value as Mode);
+                    }}
+                  >
+                    {modes.map((m) => (
+                      <option key={m} value={m}>
+                        {labelFor(m, en)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {!special(row) && (
+                  <>
+                    <label className="relative mb-2 flex min-h-11 items-center justify-between gap-2 rounded-xl bg-canvas px-3 text-xs font-medium text-muted focus-within:ring-2 focus-within:ring-primary">
+                      <span>{en ? "Step of the ± buttons" : "Stap van de ± knoppen"}</span>
+                      <span className="flex items-center gap-1 font-semibold text-primary">
+                        ±{step} {unit} <ChevronDown size={14} />
+                      </span>
+                      <select
+                        className="absolute inset-0 w-full cursor-pointer opacity-0"
+                        aria-label={en ? "Weight increment" : "Gewichtsstap"}
+                        value={step}
+                        onChange={(e) => onStep(Number(e.target.value))}
+                      >
+                        {weights.map((n) => (
+                          <option key={n} value={n}>
+                            ±{n} {unit}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    {row.setType === "normal" &&
+                      isStandard(row) &&
+                      following.some(isStandard) &&
+                      (row.weight || row.reps) && (
+                        <div className="mt-1 flex flex-wrap items-center justify-between gap-1 text-xs text-muted">
+                          <span className="inline-flex items-center gap-1">
+                            <Copy size={13} />
+                            {en ? "Next sets" : "Volgende sets"}
+                          </span>
+                          <div className="flex items-center">
+                            {(["weight", "reps", "both"] as const).map((field) => {
+                              const label =
+                                field === "both"
+                                  ? en
+                                    ? "Both"
+                                    : "Beide"
+                                  : field === "weight"
+                                    ? unit
+                                    : "Reps";
+                              return (
+                                <button
+                                  type="button"
+                                  key={field}
+                                  disabled={
+                                    (field !== "reps" && !row.weight) ||
+                                    (field !== "weight" && !row.reps)
+                                  }
+                                  className="min-h-11 min-w-11 rounded-lg px-2 font-semibold text-primary disabled:opacity-40 active:bg-primary/15"
+                                  onClick={() => onCopy(si, field)}
+                                  aria-label={
+                                    (en
+                                      ? "Copy to next sets · "
+                                      : "Kopieer naar volgende sets · ") + label
+                                  }
+                                >
+                                  {label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                  </>
+                )}
+              </div>
+            )}
             {special(row) ? (
               <MeasuredFields row={row} edit={edit} prefix={"measure-" + gi + "-" + si} />
             ) : (
@@ -380,22 +472,6 @@ export function SetEditor({
                               : "hulp"
                             : ""}
                       </span>
-                      <label className="relative flex min-h-11 min-w-11 items-center gap-0.5 rounded-lg px-1 text-primary focus-within:outline">
-                        ±{step}
-                        <ChevronDown size={13} />
-                        <select
-                          className="absolute inset-0 w-full cursor-pointer opacity-0"
-                          aria-label={en ? "Weight increment" : "Gewichtsstap"}
-                          value={step}
-                          onChange={(e) => onStep(Number(e.target.value))}
-                        >
-                          {weights.map((n) => (
-                            <option key={n} value={n}>
-                              ±{n} {unit}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
                     </div>
                     <StepField
                       id={"weight-" + gi + "-" + si}
@@ -442,47 +518,6 @@ export function SetEditor({
                     ))}
                   </div>
                 )}
-                {row.setType === "normal" &&
-                  isStandard(row) &&
-                  following.some(isStandard) &&
-                  (row.weight || row.reps) && (
-                    <div className="mt-1 flex flex-wrap items-center justify-between gap-1 text-xs text-muted">
-                      <span className="inline-flex items-center gap-1">
-                        <Copy size={13} />
-                        {en ? "Next sets" : "Volgende sets"}
-                      </span>
-                      <div className="flex items-center">
-                        {(["weight", "reps", "both"] as const).map((field) => {
-                          const label =
-                            field === "both"
-                              ? en
-                                ? "Both"
-                                : "Beide"
-                              : field === "weight"
-                                ? unit
-                                : "Reps";
-                          return (
-                            <button
-                              type="button"
-                              key={field}
-                              disabled={
-                                (field !== "reps" && !row.weight) ||
-                                (field !== "weight" && !row.reps)
-                              }
-                              className="min-h-11 min-w-11 rounded-lg px-2 font-semibold text-primary disabled:opacity-40 active:bg-primary/15"
-                              onClick={() => onCopy(si, field)}
-                              aria-label={
-                                (en ? "Copy to next sets · " : "Kopieer naar volgende sets · ") +
-                                label
-                              }
-                            >
-                              {label}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
               </>
             )}
             <LoadHint row={row} />

@@ -1,8 +1,8 @@
 "use server";
+import { lastSessionSets } from "@/lib/lastSession";
 import { gymDay } from "@/lib/training";
 import { resolveWeek, snapshot } from "@/lib/program";
 import { measureFields, isStandard, type Measurement } from "@/lib/measurement";
-import { allPages } from "@/lib/pages";
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -107,21 +107,23 @@ export async function startWorkout(formData: FormData) {
   const dayId = String(formData.get("day_id"));
   const started = new Date().toISOString();
   const day = gymDay(started);
-  const { data: program } = await supabase
-    .from("routine_programs")
-    .select("revision,start_day,weeks")
-    .eq("routine_id", routineId)
-    .maybeSingle()
-    .throwOnError();
   // Geplande oefeningen ophalen en omzetten naar gelogde sets.
-  const { data: planned } = await supabase
-    .from("routine_exercises")
-    .select(
-      "id,exercise_id, sets, reps,reps_max,use_target_weight, weight, one_rep_max, rir, position, unilateral, warmup_sets, exercise:exercises(name)",
-    )
-    .eq("day_id", dayId)
-    .order("position")
-    .throwOnError();
+  const [{ data: program }, { data: planned }] = await Promise.all([
+    supabase
+      .from("routine_programs")
+      .select("revision,start_day,weeks")
+      .eq("routine_id", routineId)
+      .maybeSingle()
+      .throwOnError(),
+    supabase
+      .from("routine_exercises")
+      .select(
+        "id,exercise_id, sets, reps,reps_max,use_target_weight, weight, one_rep_max, rir, position, unilateral, warmup_sets, exercise:exercises(name)",
+      )
+      .eq("day_id", dayId)
+      .order("position")
+      .throwOnError(),
+  ]);
 
   // Wat deed je VORIGE keer per oefening? Die waarden vullen we vast in zodat
   // je meteen weet waar te starten (jouw eigen meest recente sessie per oefening).
@@ -130,58 +132,39 @@ export async function startWorkout(formData: FormData) {
     string,
     Record<
       number,
-      Measurement & { weight: number | null; reps: number | null; one_rep_max: number | null }
+      Measurement & {
+        weight: number | null;
+        reps: number | null;
+        one_rep_max: number | null;
+      }
     >
   > = {};
-  if (exerciseIds.length) {
-    // Server-side filteren op eigen, afgeronde sessies: RLS laat ook gedeelde
-    // workouts van gevolgden door — die willen we hier niet én het scheelt
-    // veel data over de lijn.
-    const prev = await allPages((from, to) =>
-      supabase
-        .from("workout_sets")
-        .select(
-          "exercise_id, set_number, measurement,elapsed_s,distance_m,left_reps,right_reps, weight, reps, one_rep_max, set_type, session:workout_sessions!inner(user_id, performed_at, completed_at)",
-        )
-        .in("exercise_id", exerciseIds)
-        .eq("session.user_id", user.id)
-        .eq("completed", true)
-        .not("session.completed_at", "is", null)
-        .order("set_number")
-        .order("id")
-        .range(from, to),
-    );
-    type PrevRow = Measurement & {
-      exercise_id: string;
-      set_number: number;
-      weight: number | null;
-      reps: number | null;
-      one_rep_max: number | null;
-      set_type: string | null;
-      session: { user_id: string; performed_at: string; completed_at: string | null } | null;
-    };
-    const latestTime: Record<string, string> = {};
-    for (const r of (prev ?? []) as unknown as PrevRow[]) {
-      if (!r.session || r.session.user_id !== user.id || !r.session.completed_at) continue;
-      const t = r.session.performed_at;
-      if (!latestTime[r.exercise_id] || t > latestTime[r.exercise_id]) {
-        latestTime[r.exercise_id] = t;
-      }
-    }
+  type PrevRow = Measurement & {
+    exercise_id: string;
+    set_number: number;
+    weight: number | null;
+    reps: number | null;
+    one_rep_max: number | null;
+    set_type: string | null;
+  };
+  const latest = await lastSessionSets<PrevRow>(
+    supabase,
+    user.id,
+    exerciseIds,
+    "exercise_id,set_number,measurement,elapsed_s,distance_m,left_reps,right_reps,weight,reps,one_rep_max,set_type",
+  );
+  for (const [exerciseId, sets] of Object.entries(latest)) {
     // Tel alleen werksets (warmups vorige keer verschuiven de nummering niet).
-    const workingCounter: Record<string, number> = {};
-    for (const r of (prev ?? []) as unknown as PrevRow[]) {
-      if (!r.session || r.session.user_id !== user.id || !r.session.completed_at) continue;
-      if (r.session.performed_at !== latestTime[r.exercise_id]) continue;
-      if (r.set_type === "warmup") continue;
-      const n = (workingCounter[r.exercise_id] = (workingCounter[r.exercise_id] ?? 0) + 1);
-      (prevByExSet[r.exercise_id] ??= {})[n] = {
-        ...measureFields(r),
-        weight: r.weight,
-        reps: r.reps,
-        one_rep_max: r.one_rep_max,
-      };
-    }
+    sets
+      .filter((r) => r.set_type !== "warmup")
+      .forEach((r, i) => {
+        (prevByExSet[exerciseId] ??= {})[i + 1] = {
+          ...measureFields(r),
+          weight: r.weight,
+          reps: r.reps,
+          one_rep_max: r.one_rep_max,
+        };
+      });
   }
 
   const rows: Array<Record<string, unknown>> = [];
@@ -350,7 +333,10 @@ async function persist(
       .update({
         notes: detail,
         ...(finish && !edit
-          ? { duration_seconds: seconds, completed_at: new Date().toISOString() }
+          ? {
+              duration_seconds: seconds,
+              completed_at: new Date().toISOString(),
+            }
           : {}),
       })
       .eq("id", sessionId)

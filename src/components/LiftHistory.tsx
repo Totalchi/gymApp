@@ -1,7 +1,7 @@
 "use client";
 import { describeSet, type Measurement } from "@/lib/measurement";
 import { useState } from "react";
-import { createClient } from "@/lib/supabase/client";
+import { openDb } from "@/lib/supabase/lazy";
 import { gymZone } from "@/lib/training";
 import { useUnit } from "./UnitProvider";
 import { useLang } from "./LangProvider";
@@ -37,7 +37,7 @@ export function LiftHistory({
     setFailed(false);
     try {
       if (!navigator.onLine) throw Error();
-      const { data } = await createClient()
+      const { data } = await (await openDb())
         .from("workout_sessions")
         .select(
           "id,performed_at,notes,workout_sets!inner(weight,reps,set_number,position,unilateral,measurement,elapsed_s,distance_m,left_reps,right_reps)",

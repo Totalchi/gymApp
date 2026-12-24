@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { BellRing } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { openDb } from "@/lib/supabase/lazy";
 
 type Plan = {
   enabled: boolean;
@@ -85,7 +85,9 @@ export function ReminderPlan({
           if (quiet || !p.weekdays.length || state === "saving") return;
           status("saving");
           try {
-            const { data } = await createClient()
+            const { data } = await (
+              await openDb()
+            )
               .from("reminder_plans")
               .upsert({ ...p, user_id: uid }, { onConflict: "user_id" })
               .select("enabled,weekdays,at_minute,quiet_start,quiet_end")

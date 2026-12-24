@@ -4,7 +4,7 @@ import { measureFields, isStandard } from "@/lib/measurement";
 import { UnitProvider } from "@/components/UnitProvider";
 import { getUnit } from "@/lib/serverLang";
 import { fromKg } from "@/lib/units";
-import { allPages } from "@/lib/pages";
+import { lastSessionSets } from "@/lib/lastSession";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
@@ -13,42 +13,71 @@ import { parseRestToSeconds } from "@/lib/rest";
 import { WorkoutLogger, type LoggerInitialGroup } from "@/components/WorkoutLogger";
 import type { WorkoutSet } from "@/lib/types";
 
+type PrevSet = {
+  exercise_id: string;
+  set_number: number;
+  weight: number | null;
+  reps: number | null;
+  set_type: string | null;
+};
+
 export default async function WorkoutPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const unit = await getUnit();
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const { data: session } = await supabase
-    .from("workout_sessions")
-    .select(
-      "id, day_name, notes, performed_at, day_id, completed_at, duration_seconds,workout_targets(plan)",
-    )
-    .eq("user_id", user.id)
-    .eq("id", id)
-    .single();
+  const [{ data: session }, { data: sets }, { data: coachLinks }, unit] = await Promise.all([
+    supabase
+      .from("workout_sessions")
+      .select(
+        "id, day_name, notes, performed_at, day_id, completed_at, duration_seconds,workout_targets(plan)",
+      )
+      .eq("user_id", user.id)
+      .eq("id", id)
+      .single(),
+    supabase
+      .from("workout_sets")
+      .select("*")
+      .eq("session_id", id)
+      .order("position")
+      .order("exercise_id")
+      .order("set_number")
+      .throwOnError(),
+    supabase.from("coach_clients").select("id").eq("client_id", user.id).eq("status", "active"),
+    getUnit(),
+  ]);
   if (!session) notFound();
+  const setRows = (sets ?? []) as WorkoutSet[];
 
-  const { data: sets } = await supabase
-    .from("workout_sets")
-    .select("*")
-    .eq("session_id", id)
-    .order("position")
-    .order("exercise_id")
-    .order("set_number")
-    .throwOnError();
-
-  const { data: coachLinks } = await supabase
-    .from("coach_clients")
-    .select("id")
-    .eq("client_id", user.id)
-    .eq("status", "active");
-  const tips = coachLinks?.length
-    ? ((
-        await supabase
+  // Oefening-meta (naam + foto).
+  const exerciseIds = [...new Set(setRows.map((s) => s.exercise_id))];
+  const [{ data: exercises }, previous, { data: planned }, { data: tips }] = await Promise.all([
+    supabase
+      .from("exercises")
+      .select("id, name, image_urls")
+      .in("id", exerciseIds.length ? exerciseIds : ["__none__"]),
+    // "Vorige keer": sets uit de meest recente eerdere sessie per oefening.
+    lastSessionSets<PrevSet>(
+      supabase,
+      user.id,
+      exerciseIds,
+      "exercise_id,set_number,weight,reps,set_type",
+      { before: session, standard: true },
+    ),
+    session.day_id
+      ? supabase
+          .from("routine_exercises")
+          .select(
+            "id,exercise_id, sets, rest, rir, reps, reps_max, unilateral, notes, superset_group",
+          )
+          .order("position")
+          .eq("day_id", session.day_id)
+      : { data: null },
+    coachLinks?.length
+      ? supabase
           .from("coach_feedback")
           .select("*")
           .in(
@@ -57,16 +86,8 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
           )
           .order("created_at", { ascending: false })
           .limit(200)
-      ).data ?? [])
-    : [];
-  const setRows = (sets ?? []) as WorkoutSet[];
-
-  // Oefening-meta (naam + foto).
-  const exerciseIds = [...new Set(setRows.map((s) => s.exercise_id))];
-  const { data: exercises } = await supabase
-    .from("exercises")
-    .select("id, name, image_urls")
-    .in("id", exerciseIds.length ? exerciseIds : ["__none__"]);
+      : { data: null },
+  ]);
   const metaById = new Map(
     (exercises ?? []).map((e) => [
       e.id,
@@ -74,57 +95,14 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
     ]),
   );
 
-  // "Vorige keer": sets uit de meest recente eerdere sessie per oefening.
   const previousByExercise: Record<string, { weight: number | null; reps: number | null }[]> = {};
-  if (exerciseIds.length) {
-    // Alleen JOUW afgeronde sessies (server-side gefilterd): RLS laat ook
-    // gedeelde workouts van gevolgden door en die horen niet in "vorige keer".
-    // Scheelt bovendien veel data op de pagina die je mid-workout opent.
-    const prev = await allPages((from, to) =>
-      supabase
-        .from("workout_sets")
-        .select(
-          "exercise_id, set_number, weight, reps, rir, set_type, session:workout_sessions!inner(id, user_id, performed_at, completed_at)",
-        )
-        .in("exercise_id", exerciseIds)
-        .eq("measurement", "standard")
-        .neq("session_id", id)
-        .eq("session.user_id", user.id)
-        .eq("completed", true)
-        .lt("session.performed_at", session.performed_at)
-        .not("session.completed_at", "is", null)
-        .order("set_number")
-        .order("id")
-        .range(from, to),
-    );
-    type PrevRow = {
-      exercise_id: string;
-      set_number: number;
-      weight: number | null;
-      reps: number | null;
-      rir: number | null;
-      set_type: string | null;
-      session: { id: string; performed_at: string; completed_at: string | null } | null;
-    };
-    const latestSessionByEx: Record<string, string> = {};
-    const latestTimeByEx: Record<string, string> = {};
-    for (const r of (prev ?? []) as unknown as PrevRow[]) {
-      if (!r.session || !r.session.completed_at) continue;
-      const t = r.session.performed_at;
-      if (!latestTimeByEx[r.exercise_id] || t > latestTimeByEx[r.exercise_id]) {
-        latestTimeByEx[r.exercise_id] = t;
-        latestSessionByEx[r.exercise_id] = r.session.id;
-      }
-    }
-    for (const r of (prev ?? []) as unknown as PrevRow[]) {
-      if (!r.session) continue;
-      if (r.session.id !== latestSessionByEx[r.exercise_id]) continue;
-      if (r.set_type !== "warmup")
-        (previousByExercise[r.exercise_id] ??= []).push({
-          weight: fromKg(r.weight, unit),
-          reps: r.reps,
-        });
-    }
+  for (const [exerciseId, rows] of Object.entries(previous)) {
+    const work = rows.filter((r) => r.set_type !== "warmup");
+    if (work.length)
+      previousByExercise[exerciseId] = work.map((r) => ({
+        weight: fromKg(r.weight, unit),
+        reps: r.reps,
+      }));
   }
 
   // Schema-doelen per oefening (rusttijd + rep-bereik + doel-RIR).
@@ -137,11 +115,6 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
   const unilateralByExercise: Record<string, boolean> = {};
   const saved = (session.workout_targets as unknown as { plan?: Snapshot })?.plan;
   if (session.day_id) {
-    const { data: planned } = await supabase
-      .from("routine_exercises")
-      .select("id,exercise_id, sets, rest, rir, reps, reps_max, unilateral, notes, superset_group")
-      .order("position")
-      .eq("day_id", session.day_id);
     for (const p of (planned ?? []) as {
       id: string;
       exercise_id: string;
@@ -164,7 +137,10 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
       if (p.notes) notesByExercise[p.exercise_id] = p.notes;
       const secs = parseRestToSeconds(p.rest);
       if (secs) restByExercise[p.exercise_id] = secs;
-      targetByExercise[p.exercise_id] = { repLow: goal.reps, repHigh: goal.reps_max };
+      targetByExercise[p.exercise_id] = {
+        repLow: goal.reps,
+        repHigh: goal.reps_max,
+      };
       if (p.unilateral) unilateralByExercise[p.exercise_id] = true;
     }
   }
@@ -227,7 +203,7 @@ export default async function WorkoutPage({ params }: { params: Promise<{ id: st
           key={session.id + (session.completed_at ? "-edit" : "-active")}
           owner={user.id}
           sessionId={session.id}
-          coachTips={tips as Note[]}
+          coachTips={(tips ?? []) as Note[]}
           editing={Boolean(session.completed_at)}
           initialDuration={session.duration_seconds ?? 0}
           performedAt={session.performed_at}

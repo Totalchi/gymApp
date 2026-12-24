@@ -3,7 +3,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Activity,
-  ChartColumn,
   Clock3,
   Dumbbell,
   House,
@@ -28,7 +27,6 @@ export function Header({ email: _email }: { email?: string | null }) {
     ["/templates", "nav.programs", ListChecks],
     ["/progress", "nav.progress", Activity],
     ["/history", "nav.history", Clock3],
-    ["/stats", "nav.stats", ChartColumn],
     ["/feed", "nav.feed", Users],
     ["/coach", "coach.title", GraduationCap],
     ["/menu", "nav.more", LayoutGrid],
@@ -47,6 +45,7 @@ export function Header({ email: _email }: { email?: string | null }) {
             aria-current={
               path === href ||
               path.startsWith(href + "/") ||
+              (href === "/progress" && path === "/stats") ||
               (href === "/dashboard" && path.startsWith("/routines/"))
                 ? "page"
                 : undefined

@@ -19,14 +19,22 @@ export default async function RoutinePage({ params }: { params: Promise<{ id: st
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  const { t, lang } = await getT();
+  const [{ t, lang }, unit, { data: routine }, { data: daysRaw }] = await Promise.all([
+    getT(),
+    getUnit(),
+    supabase
+      .from("routines")
+      .select("id, name, description, user_id,rotate_days")
+      .eq("id", id)
+      .single(),
+    supabase
+      .from("routine_days")
+      .select("*, routine_exercises(*, exercise:exercises(*))")
+      .eq("routine_id", id)
+      .order("day_order")
+      .order("id"),
+  ]);
   const en = lang === "en";
-
-  const { data: routine } = await supabase
-    .from("routines")
-    .select("id, name, description, user_id,rotate_days")
-    .eq("id", id)
-    .single();
 
   if (!routine) notFound();
 
@@ -44,13 +52,6 @@ export default async function RoutinePage({ params }: { params: Promise<{ id: st
       (clientProfile?.username ? `@${clientProfile.username}` : t("coach.theClient"));
   }
   const backHref = isCoachEditing ? `/coach/${routine.user_id}` : "/dashboard";
-
-  const { data: daysRaw } = await supabase
-    .from("routine_days")
-    .select("*, routine_exercises(*, exercise:exercises(*))")
-    .eq("routine_id", id)
-    .order("day_order")
-    .order("id");
 
   const program = isCoachEditing
     ? null
@@ -81,7 +82,7 @@ export default async function RoutinePage({ params }: { params: Promise<{ id: st
           routine={id}
           coach={isCoachEditing}
           en={en}
-          unit={await getUnit()}
+          unit={unit}
         />
         {isCoachEditing && (
           <div className="mt-3 rounded-xl border border-primary/40 bg-primary/5 px-4 py-3 text-sm">

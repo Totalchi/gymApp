@@ -1,4 +1,7 @@
 {
+  "regions": [
+    "dub1"
+  ],
   "buildCommand": "npm run build && node scripts/verify-release.mjs",
   "crons": [
     {
