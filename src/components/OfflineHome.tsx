@@ -47,6 +47,7 @@ export function OfflineHome() {
   const [saved, setSaved] = useState(false);
   const [refreshFailed, setRefreshFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [slow, setSlow] = useState(false);
   const begin = useCallback((kit: Kit, plan?: Plan, replace = false) => {
     try {
       const performedAt = new Date().toISOString();
@@ -90,6 +91,7 @@ export function OfflineHome() {
           const params = new URLSearchParams(location.search);
           const id = params.get("resume"),
             choice = params.get("start");
+          setSlow(params.has("slow"));
           const plan = data?.plans.find((p) => p.id === choice);
           first = false;
           if (data && choice && (plan || choice === "free")) {
@@ -184,7 +186,10 @@ export function OfflineHome() {
     <>
       <div className="mb-6 flex items-center justify-between gap-2">
         {online ? (
-          <a href="/dashboard" className="inline-flex min-h-11 items-center gap-2 font-semibold">
+          <a
+            href="/dashboard?wait=1"
+            className="inline-flex min-h-11 items-center gap-2 font-semibold"
+          >
             <ArrowLeft size={18} />
             {en ? "Today" : "Vandaag"}
           </a>
@@ -199,6 +204,13 @@ export function OfflineHome() {
         </span>
       </div>
       <h1 className="mb-4 text-3xl font-bold">{en ? "Train offline" : "Offline trainen"}</h1>
+      {slow && (
+        <p role="status" className="card-flat mb-4 p-4 text-sm">
+          {en
+            ? "Your connection is slow. You can already start training here; it syncs by itself."
+            : "Je verbinding is traag. Je kunt hier alvast trainen; alles synchroniseert vanzelf."}
+        </p>
+      )}
       {kit && (
         <OfflineControl account={kit.owner} open={sessions.length} waiting={list.length} en={en} />
       )}

@@ -22,10 +22,7 @@ export default async function TemplatesPage() {
 
         <div className="grid gap-4 md:grid-cols-2">
           {ROUTINE_TEMPLATES.map((tpl) => (
-            <div
-              key={tpl.id}
-              className="card-flat flex flex-col p-5"
-            >
+            <div key={tpl.id} className="card-flat flex flex-col p-5">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <h2 className="text-lg font-semibold">{tpl.name}</h2>
@@ -49,10 +46,7 @@ export default async function TemplatesPage() {
 
               <form action={addTemplate} className="mt-4">
                 <input type="hidden" name="template_id" value={tpl.id} />
-                <button
-                  type="submit"
-                  className="btn-primary w-full"
-                >
+                <button type="submit" className="btn-primary w-full">
                   {t("tpl.add")}
                 </button>
               </form>
@@ -69,8 +63,6 @@ export default async function TemplatesPage() {
             + {t("tpl.makeOwn")}
           </Link>
         </div>
-
-        <p className="mt-4 text-xs text-faint">{t("tpl.tip")}</p>
       </main>
     </>
   );

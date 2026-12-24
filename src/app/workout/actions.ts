@@ -1,5 +1,6 @@
 "use server";
 import { lastSessionSets } from "@/lib/lastSession";
+import { justStarted, type OpenWorkout } from "@/lib/openWorkouts";
 import { gymDay } from "@/lib/training";
 import { resolveWeek, snapshot } from "@/lib/program";
 import { measureFields, isStandard, type Measurement } from "@/lib/measurement";
@@ -20,11 +21,53 @@ async function requireUser() {
 }
 
 /**
+ * Eén training tegelijk. Loopt er al een, dan kiest de gebruiker op /start/open;
+ * die pagina stuurt de weg te gooien trainingen mee als "discard".
+ */
+async function guardOpenWorkout(
+  { supabase, user }: Awaited<ReturnType<typeof requireUser>>,
+  form: FormData,
+  kind: "day" | "free" | "repeat",
+  day: { id: string | null; name: string | null },
+) {
+  const discard = form.getAll("discard").map(String).filter(Boolean);
+  const { data } = await supabase
+    .from("workout_sessions")
+    .select("id,day_id,day_name,performed_at,workout_sets(completed)")
+    .eq("user_id", user.id)
+    .is("completed_at", null)
+    .order("performed_at", { ascending: false })
+    .throwOnError();
+  const open = ((data ?? []) as OpenWorkout[]).filter((s) => !discard.includes(s.id));
+  if (!open.length)
+    // Pas weggooien als de nieuwe training echt bestaat.
+    return async () => {
+      if (discard.length)
+        await supabase
+          .from("workout_sessions")
+          .delete()
+          .eq("user_id", user.id)
+          .is("completed_at", null)
+          .in("id", discard)
+          .throwOnError();
+    };
+  const same = justStarted(open, day.id, day.name);
+  if (same) redirect("/workout/" + same.id);
+  const query = new URLSearchParams({ kind });
+  for (const name of ["routine_id", "day_id", "day_name", "id"]) {
+    const value = form.get(name);
+    if (typeof value === "string") query.set(name, value);
+  }
+  redirect("/start/open?" + query);
+}
+
+/**
  * Herhaal een eerdere workout: maak een nieuwe sessie met dezelfde oefeningen
  * en sets (als doel; nog niet afgevinkt).
  */
 export async function repeatWorkout(formData: FormData) {
-  const { supabase, user } = await requireUser();
+  const auth = await requireUser();
+  const { supabase, user } = auth;
   const sourceId = String(formData.get("id"));
 
   const { data: src } = await supabase
@@ -34,6 +77,10 @@ export async function repeatWorkout(formData: FormData) {
     .eq("user_id", user.id)
     .single();
   if (!src) return;
+  const clearOld = await guardOpenWorkout(auth, formData, "repeat", {
+    id: src.day_id,
+    name: src.day_name,
+  });
 
   const { data: srcSets } = await supabase
     .from("workout_sets")
@@ -76,6 +123,7 @@ export async function repeatWorkout(formData: FormData) {
   }));
   if (rows.length) await supabase.from("workout_sets").insert(rows).throwOnError();
 
+  await clearOld();
   redirect(`/workout/${session.id}`);
 }
 
@@ -84,8 +132,10 @@ export async function repeatWorkout(formData: FormData) {
  * waarna je vrij oefeningen kunt toevoegen en loggen (Hevy-stijl).
  */
 export async function startEmptyWorkout(formData: FormData) {
-  const { supabase, user } = await requireUser();
+  const auth = await requireUser();
+  const { supabase, user } = auth;
   const dayName = String(formData.get("day_name") || "").trim() || "Snelle workout";
+  const clearOld = await guardOpenWorkout(auth, formData, "free", { id: null, name: dayName });
 
   const { data: session, error } = await supabase
     .from("workout_sessions")
@@ -94,6 +144,7 @@ export async function startEmptyWorkout(formData: FormData) {
     .single();
 
   if (error || !session) throw new Error(error?.message ?? "Sessie mislukt");
+  await clearOld();
   redirect(`/workout/${session.id}`);
 }
 
@@ -102,9 +153,11 @@ export async function startEmptyWorkout(formData: FormData) {
  * geplande sets in (vanuit het schema). Daarna kun je de echte waarden loggen.
  */
 export async function startWorkout(formData: FormData) {
-  const { supabase, user } = await requireUser();
+  const auth = await requireUser();
+  const { supabase, user } = auth;
   const routineId = String(formData.get("routine_id"));
   const dayId = String(formData.get("day_id"));
+  const clearOld = await guardOpenWorkout(auth, formData, "day", { id: dayId, name: null });
   const started = new Date().toISOString();
   const day = gymDay(started);
   // Geplande oefeningen ophalen en omzetten naar gelogde sets.
@@ -251,6 +304,7 @@ export async function startWorkout(formData: FormData) {
     })
     .throwOnError();
   if (!id) throw Error("Workout unavailable");
+  await clearOld();
   redirect("/workout/" + id);
 }
 

@@ -90,10 +90,20 @@ export default async function SettingsPage() {
         </SaveProfile>
 
         <p className="mt-4 text-xs text-faint">{t("set.langInHeader")}</p>
-        <a href="/test" className="block card-flat mt-5 p-4 text-primary font-bold">
-          {lang === "en" ? "Try the public test (Dutch)" : "Deelbare praktijktest zonder account"} →
-        </a>
-        <FieldTest en={lang === "en"} />
+        <details className="card-flat mt-5 px-4 text-sm">
+          <summary className="flex min-h-12 cursor-pointer items-center text-muted">
+            {lang === "en" ? "For testers" : "Voor testers"}
+          </summary>
+          <a href="/test" className="flex min-h-12 items-center font-semibold text-primary">
+            {lang === "en"
+              ? "Public test without an account (Dutch)"
+              : "Praktijktest zonder account"}{" "}
+            →
+          </a>
+          <div className="pb-4">
+            <FieldTest en={lang === "en"} />
+          </div>
+        </details>
       </main>
     </>
   );

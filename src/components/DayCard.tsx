@@ -20,6 +20,8 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { ExerciseRow } from "@/components/ExerciseRow";
 import { ExercisePicker } from "@/components/ExercisePicker";
+import { MoreMenu } from "@/components/MoreMenu";
+import { Submit } from "@/components/Submit";
 import { DragHandle } from "@/components/DragHandle";
 import { deleteDay, setDayWeekday } from "@/app/routines/actions";
 import { startWorkout } from "@/app/workout/actions";
@@ -100,7 +102,7 @@ export function DayCard({
             type="button"
             onClick={toggleCollapse}
             aria-label={collapsed ? "Uitklappen" : "Inklappen"}
-            className="shrink-0 text-faint transition hover:text-fg"
+            className="grid size-11 place-items-center shrink-0 text-faint transition hover:text-fg"
           >
             <svg
               width="18"
@@ -124,7 +126,7 @@ export function DayCard({
           <button
             type="button"
             onClick={toggleCollapse}
-            className="truncate text-left text-lg font-semibold"
+            className="min-h-11 truncate text-left text-lg font-semibold"
           >
             {day.name}
           </button>
@@ -134,7 +136,6 @@ export function DayCard({
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <MoveControls name={day.name} options={order} />
           <form action={setDayWeekday}>
             <input type="hidden" name="id" value={day.id} />
             <input type="hidden" name="routine_id" value={routineId} />
@@ -158,24 +159,27 @@ export function DayCard({
               <input type="hidden" name="routine_id" value={routineId} />
               <input type="hidden" name="day_id" value={day.id} />
               <input type="hidden" name="day_name" value={day.name} />
-              <button type="submit" className="btn-primary px-4 text-sm">
-                {t("routine.start")} →
-              </button>
+              <Submit className="btn-primary px-4 text-sm">{t("routine.start")} →</Submit>
             </form>
           )}
-          <form action={deleteDay}>
-            <input type="hidden" name="id" value={day.id} />
-            <input type="hidden" name="routine_id" value={routineId} />
-            <button
-              type="submit"
-              onClick={(e) => {
-                if (!confirm(t("routine.confirmDeleteDay"))) e.preventDefault();
-              }}
-              className="text-xs text-faint transition hover:text-danger"
-            >
-              {t("routine.deleteDay")}
-            </button>
-          </form>
+          <div className="ml-auto">
+            <MoreMenu label={t("routine.options") + " · " + day.name}>
+              <MoveControls name={day.name} options={order} />
+              <form action={deleteDay}>
+                <input type="hidden" name="id" value={day.id} />
+                <input type="hidden" name="routine_id" value={routineId} />
+                <button
+                  type="submit"
+                  onClick={(e) => {
+                    if (!confirm(t("routine.confirmDeleteDay"))) e.preventDefault();
+                  }}
+                  className="min-h-11 w-full rounded-lg px-3 text-left text-sm text-danger hover:bg-surface2"
+                >
+                  {t("routine.deleteDay")}
+                </button>
+              </form>
+            </MoreMenu>
+          </div>
         </div>
       </header>
 
@@ -213,7 +217,7 @@ export function DayCard({
           <div className="px-5 py-4">
             <button
               onClick={() => setPickerOpen(true)}
-              className="rounded-xl border border-line px-4 py-2 text-sm font-medium text-fg transition hover:border-primary hover:text-primary"
+              className="min-h-11 rounded-xl border border-line px-4 py-2 text-sm font-medium text-fg transition hover:border-primary hover:text-primary"
             >
               {t("routine.addExercise")}
             </button>

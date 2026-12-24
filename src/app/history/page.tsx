@@ -3,7 +3,7 @@ import { describeSet, isStandard, type Measurement } from "@/lib/measurement";
 import { displayKg } from "@/lib/units";
 import { expandSearchTerms } from "@/lib/exerciseSearch";
 import { allPages } from "@/lib/pages";
-import { ClipboardList, Ellipsis } from "lucide-react";
+import { ClipboardList } from "lucide-react";
 import { gymZone, volumeOf, gymDay, shiftDay } from "@/lib/training";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
@@ -12,6 +12,8 @@ import { getT, getUnit } from "@/lib/serverLang";
 import { deleteSession, repeatWorkout } from "@/app/workout/actions";
 import { toggleShared } from "@/app/social/actions";
 import { EmptyState } from "@/components/EmptyState";
+import { MoreMenu } from "@/components/MoreMenu";
+import { Submit } from "@/components/Submit";
 import { ConfirmButton } from "@/components/ConfirmButton";
 
 export default async function HistoryPage({
@@ -218,62 +220,50 @@ export default async function HistoryPage({
                     {s.completed_at ? (
                       <form action={repeatWorkout}>
                         <input type="hidden" name="id" value={s.id} />
-                        <button
-                          type="submit"
-                          className="rounded-lg border border-line px-3 text-xs font-medium text-fg transition hover:border-primary hover:text-primary"
-                        >
+                        <Submit className="rounded-lg border border-line px-3 text-xs font-medium text-fg transition hover:border-primary hover:text-primary">
                           ↻ {t("hist.repeat")}
-                        </button>
+                        </Submit>
                       </form>
                     ) : (
                       <Link className="btn-primary text-sm" href={`/workout/${s.id}`}>
                         {t("wk.resume")}
                       </Link>
                     )}
-                    <details className="relative">
-                      <summary
-                        aria-label={
-                          (en ? "Options · " : "Opties · ") +
-                          (s.day_name ?? "Workout") +
-                          " · " +
-                          date
-                        }
-                        className="grid size-11 cursor-pointer list-none place-items-center rounded-xl text-muted hover:bg-surface2 [&::-webkit-details-marker]:hidden"
-                      >
-                        <Ellipsis aria-hidden="true" size={20} />
-                      </summary>
-                      <div className="absolute right-0 z-20 mt-1 flex w-max min-w-40 flex-col rounded-xl border border-line bg-surface p-1 shadow-[var(--shadow-lg)]">
-                        {s.completed_at && (
-                          <form action={toggleShared}>
-                            <input type="hidden" name="id" value={s.id} />
-                            <button
-                              type="submit"
-                              title={t("hist.sharedHint")}
-                              className="w-full rounded-lg text-left text-sm hover:bg-surface2"
-                            >
-                              {s.shared
-                                ? en
-                                  ? "Make private"
-                                  : "Privé maken"
-                                : en
-                                  ? "Share with followers"
-                                  : "Delen met volgers"}
-                            </button>
-                          </form>
-                        )}
-                        <form action={deleteSession}>
+                    <MoreMenu
+                      label={
+                        (en ? "Options · " : "Opties · ") + (s.day_name ?? "Workout") + " · " + date
+                      }
+                    >
+                      {s.completed_at && (
+                        <form action={toggleShared}>
                           <input type="hidden" name="id" value={s.id} />
-                          <ConfirmButton
-                            message={t("confirm.workout")}
-                            confirmLabel={t("common.delete")}
-                            cancelLabel={t("common.cancel")}
-                            className="w-full rounded-lg text-left text-sm text-danger hover:bg-surface2"
+                          <button
+                            type="submit"
+                            title={t("hist.sharedHint")}
+                            className="w-full rounded-lg text-left text-sm hover:bg-surface2"
                           >
-                            {t("common.delete")}
-                          </ConfirmButton>
+                            {s.shared
+                              ? en
+                                ? "Make private"
+                                : "Privé maken"
+                              : en
+                                ? "Share with followers"
+                                : "Delen met volgers"}
+                          </button>
                         </form>
-                      </div>
-                    </details>
+                      )}
+                      <form action={deleteSession}>
+                        <input type="hidden" name="id" value={s.id} />
+                        <ConfirmButton
+                          message={t("confirm.workout")}
+                          confirmLabel={t("common.delete")}
+                          cancelLabel={t("common.cancel")}
+                          className="w-full rounded-lg text-left text-sm text-danger hover:bg-surface2"
+                        >
+                          {t("common.delete")}
+                        </ConfirmButton>
+                      </form>
+                    </MoreMenu>
                   </div>
                 </div>
               );

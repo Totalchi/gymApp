@@ -6,6 +6,7 @@ const assert = require("node:assert/strict");
   // worker online. Cut the actual loopback connection for both as well.
   const net = require("node:net");
   let disconnected = false;
+  let stalled = false;
   const clients = new Set();
   const link = net.createServer((socket) => {
     if (disconnected) {
@@ -13,6 +14,12 @@ const assert = require("node:assert/strict");
       return;
     }
     clients.add(socket);
+    if (stalled) {
+      // Verbonden, maar er komt nooit een antwoord.
+      socket.on("close", () => clients.delete(socket));
+      socket.on("error", () => socket.destroy());
+      return;
+    }
     const upstream = net.connect(3111, "127.0.0.1");
     socket.on("close", () => {
       clients.delete(socket);
@@ -285,6 +292,21 @@ const assert = require("node:assert/strict");
     const last = (await get()).find((j) => j.p_session === "live");
     assert.equal(last.p_notes, "was online");
     assert.equal(last.p_new, false);
+    // Een verbinding die hangt mag je training niet blokkeren.
+    await page.goto(url + "/dashboard", { waitUntil: "networkidle" });
+    await page.getByText("Klaar voor offline trainen").waitFor();
+    stalled = true;
+    for (const client of clients) client.destroy();
+    const start = Date.now();
+    await page.goto(url + "/dashboard", { waitUntil: "commit" });
+    await page.waitForURL(/\/offline\?slow=1/);
+    await page.getByText(/Je verbinding is traag/).waitFor();
+    assert.ok(Date.now() - start >= 5500);
+    stalled = false;
+    for (const client of clients) client.destroy();
+    await page.getByRole("link", { name: "Vandaag" }).click();
+    await page.waitForURL(/\/dashboard\?wait=1/);
+    console.log("Stalled connection opened the downloaded training");
     console.log("Online to offline to online with same session id passed");
     assert.deepEqual(errors, []);
   } finally {
