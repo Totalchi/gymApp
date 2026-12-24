@@ -101,7 +101,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
             </p>
           )}
           {state.message && (
-            <p className="rounded-lg bg-emerald-500/10 px-3 py-2 text-sm text-emerald-300 ring-1 ring-emerald-500/30">
+            <p className="rounded-lg bg-success/10 px-3 py-2 text-sm text-success ring-1 ring-success/30">
               {state.message}
             </p>
           )}

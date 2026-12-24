@@ -52,7 +52,7 @@ function offline() {
     `<!doctype html><html lang="${en ? "en" : "nl"}"><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>GymApp · ${title}</title>
-    <style>body{background:#0a101b;color:#f1f5fb;font:1rem/1.5 system-ui;display:grid;place-items:center;min-height:100dvh;margin:0}main{max-width:23rem;padding:1.75rem}strong{color:#81ccff}h1{line-height:1.1}p{color:#bcc8dc}a{display:inline-block;padding:.8rem 1.2rem;background:#81ccff;color:#0a101b;border-radius:.9rem;font-weight:650;text-decoration:none}</style>
+    <style>body{background:#090b10;color:#f1f5fb;font:1rem/1.5 system-ui;display:grid;place-items:center;min-height:100dvh;margin:0}main{max-width:23rem;padding:1.75rem}strong{color:#5e9eff}h1{line-height:1.1}p{color:#bcc8dc}a{display:inline-block;padding:.8rem 1.2rem;background:#5e9eff;color:#061022;border-radius:.9rem;font-weight:650;text-decoration:none}</style>
     <main><strong>GymApp</strong><h1>${title}</h1><p>${detail}</p>
     <a href="">${en ? "Try again" : "Opnieuw proberen"}</a></main></html>`,
     {

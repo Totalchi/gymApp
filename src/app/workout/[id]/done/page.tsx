@@ -131,7 +131,7 @@ export default async function WorkoutDonePage({
         <p className="mt-1 text-muted">{session.day_name}</p>
 
         {streak >= 2 && (
-          <div className="mt-4 inline-flex items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-4 py-1.5 text-sm font-semibold text-amber-300">
+          <div className="mt-4 inline-flex items-center gap-2 rounded-full border border-warning/30 bg-warning/10 px-4 py-1.5 text-sm font-semibold text-warning">
             <Flame aria-hidden="true" size={18} className="inline-block align-text-bottom" />{" "}
             {streak} {t("done.streakDays")}
           </div>
@@ -195,12 +195,12 @@ export default async function WorkoutDonePage({
           </p>
         )}
         {prs.length > 0 && (
-          <div className="mt-6 rounded-2xl border border-amber-500/40 bg-amber-500/10 p-5 text-left shadow-[0_8px_30px_-8px_rgb(245_158_11_/_0.35)]">
-            <h2 className="mb-3 text-center font-semibold text-amber-300">
+          <div className="mt-6 rounded-2xl border border-warning/40 bg-warning/10 p-5 text-left shadow-[0_8px_30px_-8px_rgb(245_158_11_/_0.35)]">
+            <h2 className="mb-3 text-center font-semibold text-warning">
               <Trophy aria-hidden="true" size={18} className="inline-block align-text-bottom" />{" "}
               {prs.length} {prs.length === 1 ? t("done.record") : t("done.records")}
             </h2>
-            <ul className="divide-y divide-amber-500/20">
+            <ul className="divide-y divide-warning/20">
               {prs.map((pr, i) => (
                 <li key={i} className="py-2 text-sm">
                   <Link href={`/exercises/${pr.id}`} className="font-semibold">
@@ -216,7 +216,7 @@ export default async function WorkoutDonePage({
                           ? " · no extra load"
                           : " · zonder extra gewicht")}
                   </p>
-                  <p className="mt-1 font-bold tabular-nums text-amber-200">
+                  <p className="mt-1 font-bold tabular-nums text-warning">
                     {pr.kind === "reps"
                       ? pr.previous
                       : amount(pr.previous, pr.kind === "weight" ? 3 : 1)}{" "}

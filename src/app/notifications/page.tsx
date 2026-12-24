@@ -101,7 +101,7 @@ export default async function NotificationsPage({
             <button
               className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
                 remindersOn
-                  ? "bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30"
+                  ? "bg-success/15 text-success ring-1 ring-success/30"
                   : "bg-surface2 text-faint ring-1 ring-line"
               }`}
             >

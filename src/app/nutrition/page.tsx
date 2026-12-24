@@ -99,7 +99,7 @@ export default async function NutritionPage({
                 )}
               </p>
               {calGoal > 0 && (
-                <Bar value={todayRow?.calories ?? 0} goal={calGoal} color="#6366f1" />
+                <Bar value={todayRow?.calories ?? 0} goal={calGoal} color="var(--c-primary)" />
               )}
             </div>
             <div>
@@ -111,7 +111,7 @@ export default async function NutritionPage({
                 )}
               </p>
               {protGoal > 0 && (
-                <Bar value={todayRow?.protein ?? 0} goal={protGoal} color="#10b981" />
+                <Bar value={todayRow?.protein ?? 0} goal={protGoal} color="var(--c-success)" />
               )}
             </div>
           </div>

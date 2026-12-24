@@ -12,7 +12,7 @@ export default function GlobalError({ reset }: { error: Error; reset: () => void
           alignItems: "center",
           justifyContent: "center",
           fontFamily: "system-ui, sans-serif",
-          background: "#0a0c11",
+          background: "#090b10",
           color: "#eceef2",
           textAlign: "center",
           padding: "1rem",
@@ -30,8 +30,8 @@ export default function GlobalError({ reset }: { error: Error; reset: () => void
             onClick={reset}
             style={{
               marginTop: "1.25rem",
-              background: "#6366f1",
-              color: "#fff",
+              background: "#5e9eff",
+              color: "#061022",
               border: 0,
               borderRadius: 12,
               padding: ".6rem 1.25rem",

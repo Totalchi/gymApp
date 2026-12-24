@@ -374,7 +374,7 @@ export function ExerciseRow({
                   title={t("routine.unilateralHint")}
                   className={`rounded-lg border px-3 py-2.5 text-xs font-medium transition active:scale-95 ${
                     unilateral
-                      ? "border-amber-500/40 bg-amber-500/15 text-amber-300"
+                      ? "border-warning/40 bg-warning/15 text-warning"
                       : "border-line text-faint hover:text-fg"
                   }`}
                 >
@@ -391,7 +391,7 @@ export function ExerciseRow({
                   title={t("routine.warmupHint")}
                   className={`rounded-lg border px-3 py-2.5 text-xs font-medium transition active:scale-95 ${
                     warmups > 0
-                      ? "border-orange-500/40 bg-orange-500/15 text-orange-300"
+                      ? "border-warning/40 bg-warning/15 text-warning"
                       : "border-line text-faint hover:text-fg"
                   }`}
                 >

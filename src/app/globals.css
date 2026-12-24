@@ -16,6 +16,7 @@
   --color-danger: var(--c-danger);
   --color-success: var(--c-success);
   --color-warning: var(--c-warning);
+  --color-superset: var(--c-superset);
   --font-sans:
     "DM Sans Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, ui-sans-serif,
     system-ui, sans-serif;
@@ -23,46 +24,49 @@
 
 :root {
   /* Donker (standaard) */
-  --c-canvas: #0a101b;
-  --c-surface: #121d2e;
-  --c-surface2: #1b2b42;
-  --c-line: #263852;
+  --c-canvas: #090b10;
+  --c-surface: #13161e;
+  --c-surface2: #1d222d;
+  --c-line: #2a303d;
   --c-fg: #f1f3f7;
   --c-muted: #a0aabd;
-  --c-faint: #97a4b9;
-  /* Sportief elektrisch blauw; donkere tekst op felle knoppen (leest beter
-     én oogt moderner dan wit-op-middenblauw). */
-  --c-primary: #80caff;
-  --c-primary-2: #7fbfff;
-  --c-primary-fg: #0b1220;
+  --c-faint: #929cae;
+  /* Kobalt op neutraal grafiet: het accent is het enige blauw op het scherm.
+     Groen = klaar, violet = gekoppeld, amber = let op. */
+  --c-primary: #5e9eff;
+  --c-primary-2: #5e9eff;
+  --c-primary-fg: #061022;
   --c-danger: #fb7185;
   --c-success: #34d399;
   --c-warning: #fbbf24;
+  /* Tweede accent, uitsluitend voor gekoppelde sets (superset/dropset). */
+  --c-superset: #b9a5ff;
   /* Grafiek: lijn/vlak + recessief grid (dataviz: grid hoort terug te wijken). */
   --c-chart: #3b82f6;
   --c-chart-grid: rgb(148 163 184 / 0.14);
   /* Zachte elevatie + accentgloed */
   --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -12px rgb(0 0 0 / 0.55);
   --shadow-lg: 0 16px 40px -12px rgb(0 0 0 / 0.6);
-  --glow: 0 8px 28px -8px rgb(96 165 250 / 0.4);
+  --glow: 0 8px 28px -8px rgb(94 158 255 / 0.4);
   color-scheme: dark;
 }
 
 .light {
-  --c-canvas: #f1f5fb;
+  --c-canvas: #f4f5f8;
   --c-surface: #ffffff;
-  --c-surface2: #e8f0fa;
-  --c-line: #d9e2ef;
+  --c-surface2: #eceff5;
+  --c-line: #dde2ea;
   --c-fg: #14171d;
   --c-muted: #525b6e;
-  --c-faint: #606c82;
-  --c-primary: #154bb0;
-  --c-primary-2: #1d4ed8;
+  --c-faint: #5f6980;
+  --c-primary: #1d5ae0;
+  --c-primary-2: #1d5ae0;
   --c-primary-fg: #ffffff;
   --c-danger: #e11d48;
   --c-success: #047857;
   --c-warning: #a14e07;
-  --c-chart: #154bb0;
+  --c-superset: #6d3fd1;
+  --c-chart: #1d5ae0;
   --c-chart-grid: rgb(15 23 42 / 0.08);
   --shadow: 0 1px 2px rgb(15 23 42 / 0.04), 0 10px 26px -14px rgb(15 23 42 / 0.18);
   --shadow-lg: 0 18px 44px -16px rgb(15 23 42 / 0.22);
@@ -75,7 +79,7 @@ body {
   /* Subtiele accentgloed bovenaan voor diepte (premium gevoel). */
   background-image: radial-gradient(
     900px 520px at 50% -240px,
-    rgb(56 189 248 / 0.09),
+    rgb(94 158 255 / 0.08),
     transparent 60%
   );
   background-attachment: fixed;
@@ -472,18 +476,25 @@ main h1 {
     max-width: 440px;
   }
 }
-.light :is(.text-emerald-300, .text-emerald-400, .text-teal-300) {
-  color: var(--c-success);
+/* Dagtype-labels: één tint per type, tekst lichter (donker) of donkerder (licht). */
+.tone {
+  color: color-mix(in oklab, var(--tone) 55%, white);
+  background: color-mix(in srgb, var(--tone) 18%, transparent);
+  --tw-ring-color: color-mix(in srgb, var(--tone) 36%, transparent);
 }
-.light :is(.text-amber-200, .text-amber-300, .text-amber-400, .text-orange-300) {
-  color: var(--c-warning);
+.light .tone {
+  color: color-mix(in oklab, var(--tone) 60%, black);
+  background: color-mix(in srgb, var(--tone) 12%, transparent);
 }
-.light :is(.text-sky-300, .text-fuchsia-300, .text-violet-300, .text-blue-300, .text-slate-300) {
-  color: var(--c-primary);
-}
-.light :is(.text-rose-300, .text-rose-400) {
-  color: #b12251;
-}
+.tone-push { --tone: #f43f5e; }
+.tone-pull { --tone: #0ea5e9; }
+.tone-legs { --tone: #f59e0b; }
+.tone-upper { --tone: #8b5cf6; }
+.tone-lower { --tone: #10b981; }
+.tone-full { --tone: #d946ef; }
+.tone-cardio { --tone: #f97316; }
+.tone-rest { --tone: #64748b; }
+.tone-custom { --tone: #14b8a6; }
 .history-tools button {
   min-height: 40px;
   padding-inline: 8px;
