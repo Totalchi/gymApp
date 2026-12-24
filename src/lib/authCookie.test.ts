@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createServerClient } from "@supabase/ssr";
 import { cookieOwner } from "./authCookie";
 
@@ -7,6 +7,7 @@ const encode = (value: unknown) =>
   "base64-" + Buffer.from(JSON.stringify(value)).toString("base64url");
 
 describe("cookieOwner", () => {
+  afterEach(() => vi.unstubAllGlobals());
   it("reads whole, chunked and plain cookies next to others", () => {
     const value = encode(session("Zoë 💪"));
     expect(cookieOwner("lang=nl; sb-x-auth-token=" + value, "sb-x-auth-token")).toBe("abc-123");
@@ -24,6 +25,8 @@ describe("cookieOwner", () => {
     ).toBe("abc-123");
   });
   it("matches what the login library really writes", async () => {
+    // Node 20 heeft geen WebSocket; de bibliotheek wil er een zien, ook zonder realtime.
+    vi.stubGlobal("WebSocket", class {});
     const jar = new Map<string, string>();
     const token = [{ alg: "HS256" }, { sub: "abc-123", exp: 4102444800 }, "x"]
       .map((p) => Buffer.from(JSON.stringify(p)).toString("base64url"))
