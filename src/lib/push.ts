@@ -27,7 +27,7 @@ export interface PushPayload {
 }
 
 /** Stuur een web-push naar een lijst abonnementen. Faalt stil per toestel. */
-export async function sendPush(subs: PushSub[], payload: PushPayload): Promise<void> {
+export async function sendPush(subs: PushSub[], payload: PushPayload, ttl?: number): Promise<void> {
   if (!ensureConfigured() || subs.length === 0) return;
   const data = JSON.stringify(payload);
   await Promise.all(
@@ -36,6 +36,7 @@ export async function sendPush(subs: PushSub[], payload: PushPayload): Promise<v
         await webpush.sendNotification(
           { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth_secret } },
           data,
+          ttl ? { TTL: ttl } : undefined,
         );
       } catch {
         // Verlopen/ongeldig abonnement (404/410) — negeren.

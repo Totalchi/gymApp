@@ -1,3 +1,4 @@
+import { gymDay, shiftDay } from "@/lib/training";
 import { createClient } from "@/lib/supabase/server";
 import { Header } from "@/components/Header";
 import { getT } from "@/lib/serverLang";
@@ -20,29 +21,44 @@ function Bar({ value, goal, color }: { value: number; goal: number; color: strin
   );
 }
 
-export default async function NutritionPage() {
+export default async function NutritionPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ date?: string }>;
+}) {
   const supabase = await createClient();
   const { t, lang } = await getT();
   const loc = lang === "en" ? "en-US" : "nl-NL";
-  const today = new Date().toISOString().slice(0, 10);
-  const weekAgo = new Date(Date.now() - 6 * 86400000).toISOString().slice(0, 10);
+  const now = gymDay(new Date()),
+    date = (await searchParams).date;
+  const today =
+    date &&
+    /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+    date <= now &&
+    Number.isFinite(Date.parse(date)) &&
+    gymDay(date) === date
+      ? date
+      : now;
+  const weekAgo = shiftDay(today, -6);
 
-  const [
-    {
-      data: { user },
-    },
-    { data: rows },
-    { data: profile },
-  ] = await Promise.all([
-    supabase.auth.getUser(),
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const [{ data: rows }, { data: profile }] = await Promise.all([
     supabase
       .from("nutrition_logs")
       .select("log_date, calories, protein, carbs, fat")
+      .eq("user_id", user?.id ?? "")
       .gte("log_date", weekAgo)
-      .order("log_date", { ascending: false }),
-    supabase.from("profiles").select("calorie_goal, protein_goal").maybeSingle(),
+      .lte("log_date", today)
+      .order("log_date", { ascending: false })
+      .throwOnError(),
+    supabase
+      .from("profiles")
+      .select("calorie_goal, protein_goal")
+      .eq("id", user?.id ?? "")
+      .maybeSingle(),
   ]);
-
   const all = (rows ?? []) as Row[];
   const todayRow = all.find((r) => r.log_date === today);
   const calGoal = profile?.calorie_goal ?? 0;
@@ -55,32 +71,55 @@ export default async function NutritionPage() {
         <h1 className="mb-1 text-3xl font-bold">{t("nutri.title")}</h1>
         <p className="mb-6 text-muted">{t("nutri.subtitle")}</p>
 
-        {/* Dagoverzicht met doelen */}
+        <form action="/nutrition" className="mb-4 flex flex-wrap items-center gap-2">
+          <input
+            type="date"
+            name="date"
+            className="input min-w-0 flex-1"
+            aria-label={lang === "en" ? "Date" : "Datum"}
+            max={now}
+            defaultValue={today}
+          />
+          <button className="btn-primary">{lang === "en" ? "Show" : "Toon"}</button>
+          {today !== now && (
+            <a href="/nutrition" className="btn-ghost">
+              {lang === "en" ? "Today" : "Vandaag"}
+            </a>
+          )}
+        </form>
         <section className="mb-6 card-flat p-5">
-          <h2 className="mb-3 font-semibold">{t("nutri.today")}</h2>
+          <h2 className="mb-3 font-semibold">{today === now ? t("nutri.today") : today}</h2>
           <div className="grid grid-cols-2 gap-4">
             <div>
               <p className="text-sm text-faint">{t("nutri.calories")}</p>
               <p className="text-2xl font-bold tabular-nums">
                 {todayRow?.calories ?? 0}
-                {calGoal > 0 && <span className="text-sm font-normal text-faint"> / {calGoal}</span>}
+                {calGoal > 0 && (
+                  <span className="text-sm font-normal text-faint"> / {calGoal}</span>
+                )}
               </p>
-              {calGoal > 0 && <Bar value={todayRow?.calories ?? 0} goal={calGoal} color="#6366f1" />}
+              {calGoal > 0 && (
+                <Bar value={todayRow?.calories ?? 0} goal={calGoal} color="#6366f1" />
+              )}
             </div>
             <div>
               <p className="text-sm text-faint">{t("nutri.protein")} (g)</p>
               <p className="text-2xl font-bold tabular-nums">
                 {todayRow?.protein ?? 0}
-                {protGoal > 0 && <span className="text-sm font-normal text-faint"> / {protGoal}</span>}
+                {protGoal > 0 && (
+                  <span className="text-sm font-normal text-faint"> / {protGoal}</span>
+                )}
               </p>
-              {protGoal > 0 && <Bar value={todayRow?.protein ?? 0} goal={protGoal} color="#10b981" />}
+              {protGoal > 0 && (
+                <Bar value={todayRow?.protein ?? 0} goal={protGoal} color="#10b981" />
+              )}
             </div>
           </div>
         </section>
 
         {/* Vandaag invullen */}
-        <form action={saveNutrition} className="mb-6 card-flat p-5">
-          <h2 className="mb-3 font-semibold">{t("nutri.logToday")}</h2>
+        <form key={today} action={saveNutrition} className="mb-6 card-flat p-5">
+          <h2 className="mb-3 font-semibold">{today === now ? t("nutri.logToday") : today}</h2>
           <input type="hidden" name="log_date" value={today} />
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {(
@@ -104,9 +143,7 @@ export default async function NutritionPage() {
               </label>
             ))}
           </div>
-          <button className="mt-4 btn-primary">
-            {t("common.save")}
-          </button>
+          <button className="mt-4 btn-primary">{t("common.save")}</button>
         </form>
 
         {/* Doelen instellen */}
@@ -135,9 +172,7 @@ export default async function NutritionPage() {
                 className="h-11 w-28 rounded-lg border border-line bg-canvas px-2 text-center tabular-nums focus:border-primary focus:outline-none"
               />
             </label>
-            <button className="h-11 btn-primary">
-              {t("common.save")}
-            </button>
+            <button className="h-11 btn-primary">{t("common.save")}</button>
           </form>
         </details>
 

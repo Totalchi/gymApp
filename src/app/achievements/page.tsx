@@ -1,30 +1,31 @@
+import { volumeOf, gymDay, trainingStreak } from "@/lib/training";
+import { Lock, Award } from "lucide-react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { Header } from "@/components/Header";
 import { getT } from "@/lib/serverLang";
 
 interface Badge {
-  icon: string;
   metric: "workouts" | "streak" | "volume" | "sets";
   threshold: number;
 }
 
 const BADGES: Badge[] = [
-  { icon: "🌱", metric: "workouts", threshold: 1 },
-  { icon: "💪", metric: "workouts", threshold: 10 },
-  { icon: "🏋️", metric: "workouts", threshold: 25 },
-  { icon: "🥇", metric: "workouts", threshold: 50 },
-  { icon: "👑", metric: "workouts", threshold: 100 },
-  { icon: "🔥", metric: "streak", threshold: 3 },
-  { icon: "🔥", metric: "streak", threshold: 7 },
-  { icon: "⚡", metric: "streak", threshold: 14 },
-  { icon: "🚀", metric: "streak", threshold: 30 },
-  { icon: "🪨", metric: "volume", threshold: 50000 },
-  { icon: "🏔️", metric: "volume", threshold: 250000 },
-  { icon: "🌍", metric: "volume", threshold: 1000000 },
-  { icon: "✅", metric: "sets", threshold: 100 },
-  { icon: "📈", metric: "sets", threshold: 500 },
-  { icon: "🎯", metric: "sets", threshold: 1000 },
+  { metric: "workouts", threshold: 1 },
+  { metric: "workouts", threshold: 10 },
+  { metric: "workouts", threshold: 25 },
+  { metric: "workouts", threshold: 50 },
+  { metric: "workouts", threshold: 100 },
+  { metric: "streak", threshold: 3 },
+  { metric: "streak", threshold: 7 },
+  { metric: "streak", threshold: 14 },
+  { metric: "streak", threshold: 30 },
+  { metric: "volume", threshold: 50000 },
+  { metric: "volume", threshold: 250000 },
+  { metric: "volume", threshold: 1000000 },
+  { metric: "sets", threshold: 100 },
+  { metric: "sets", threshold: 500 },
+  { metric: "sets", threshold: 1000 },
 ];
 
 export default async function AchievementsPage() {
@@ -36,29 +37,20 @@ export default async function AchievementsPage() {
 
   const { data: sessions } = await supabase
     .from("workout_sessions")
-    .select("performed_at, workout_sets(weight, reps)");
+    .select(
+      "performed_at, workout_sets(measurement,left_reps,right_reps,elapsed_s,distance_m,weight, reps,completed,unilateral)",
+    )
+    .eq("user_id", user?.id ?? "")
+    .not("completed_at", "is", null);
   const all = sessions ?? [];
-
   const totalWorkouts = all.length;
-  let totalVolume = 0;
-  let totalSets = 0;
-  for (const s of all) {
-    for (const set of (s.workout_sets ?? []) as { weight: number | null; reps: number | null }[]) {
-      totalVolume += (set.weight ?? 0) * (set.reps ?? 0);
-      totalSets += 1;
-    }
-  }
-  const days = new Set(
-    all.map((s) => new Date(s.performed_at).toISOString().slice(0, 10)),
+  const sets = all.flatMap((s) => s.workout_sets).filter((s) => s.completed);
+  const totalSets = sets.length;
+  const totalVolume = volumeOf(sets);
+  const streak = trainingStreak(
+    new Set(all.map((s) => gymDay(s.performed_at))),
+    gymDay(new Date()),
   );
-  let streak = 0;
-  const cur = new Date();
-  if (!days.has(cur.toISOString().slice(0, 10))) cur.setDate(cur.getDate() - 1);
-  while (days.has(cur.toISOString().slice(0, 10))) {
-    streak += 1;
-    cur.setDate(cur.getDate() - 1);
-  }
-
   const values = {
     workouts: totalWorkouts,
     streak,
@@ -68,9 +60,7 @@ export default async function AchievementsPage() {
   const fmt = (b: Badge) =>
     t(`ach.${b.metric}`).replace(
       "{n}",
-      b.metric === "volume"
-        ? b.threshold.toLocaleString()
-        : String(b.threshold),
+      b.metric === "volume" ? b.threshold.toLocaleString() : String(b.threshold),
     );
   const badges = BADGES.map((b) => ({ ...b, earned: values[b.metric] >= b.threshold }));
   const earnedCount = badges.filter((b) => b.earned).length;
@@ -97,7 +87,9 @@ export default async function AchievementsPage() {
                   : "border-line bg-surface opacity-50 grayscale"
               }`}
             >
-              <span className="text-3xl">{b.earned ? b.icon : "🔒"}</span>
+              <span className="text-3xl">
+                {b.earned ? <Award className="text-primary" size={32} /> : <Lock size={30} />}
+              </span>
               <span className="mt-1 text-sm font-medium">{fmt(b)}</span>
             </div>
           ))}

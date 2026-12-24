@@ -15,6 +15,7 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
+  if (!secret) return new NextResponse("Not configured", { status: 503 });
   if (secret) {
     if (request.headers.get("authorization") !== `Bearer ${secret}`) {
       return new NextResponse("Unauthorized", { status: 401 });
@@ -29,6 +30,8 @@ export async function GET(request: Request) {
     );
   }
 
+  const { error: cleanupError } = await supabase.rpc("sweep_coach_clips");
+  if (cleanupError) console.error("Clip cleanup failed", cleanupError.code);
   const now = new Date();
   const appWeekday = (now.getUTCDay() + 6) % 7; // 0 = maandag
   const todayStart = new Date(
@@ -52,9 +55,15 @@ export async function GET(request: Request) {
     .from("profiles")
     .select("id, reminders_enabled, lang")
     .in("id", [...subsByUser.keys()]);
+  const { data: custom, error: planError } = await supabase
+    .from("reminder_plans")
+    .select("user_id")
+    .in("user_id", [...subsByUser.keys()]);
+  if (planError) return new NextResponse(null, { status: 503 });
+  const personal = new Set((custom ?? []).map((r) => r.user_id));
   const enabled = new Map<string, Lang>();
   for (const p of profs ?? []) {
-    if (p.reminders_enabled !== false) {
+    if (!personal.has(p.id) && p.reminders_enabled !== false) {
       enabled.set(p.id, p.lang === "en" ? "en" : DEFAULT_LANG);
     }
   }
@@ -109,9 +118,7 @@ export async function GET(request: Request) {
   }
 
   // 2) Inactiviteit (precies 3 of 7 dagen) — geen dubbele nudge.
-  const candidates = [...enabled.keys()].filter(
-    (u) => !reminded.has(u) && !trainedToday.has(u),
-  );
+  const candidates = [...enabled.keys()].filter((u) => !reminded.has(u) && !trainedToday.has(u));
   if (candidates.length) {
     const { data: lastSessions } = await supabase
       .from("workout_sessions")
@@ -126,9 +133,7 @@ export async function GET(request: Request) {
     for (const uid of candidates) {
       const last = lastByUser.get(uid);
       if (!last) continue;
-      const daysSince = Math.floor(
-        (now.getTime() - new Date(last).getTime()) / 86400000,
-      );
+      const daysSince = Math.floor((now.getTime() - new Date(last).getTime()) / 86400000);
       if (daysSince === 3 || daysSince === 7) {
         const lang = enabled.get(uid)!;
         const data = { days: String(daysSince) };

@@ -1,4 +1,5 @@
 "use client";
+import { MoveControls, useOrder, type MoveProps } from "./MoveControls";
 
 import { useEffect, useState } from "react";
 import {
@@ -11,7 +12,6 @@ import {
   type DragEndEvent,
 } from "@dnd-kit/core";
 import {
-  arrayMove,
   SortableContext,
   sortableKeyboardCoordinates,
   useSortable,
@@ -21,7 +21,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { ExerciseRow } from "@/components/ExerciseRow";
 import { ExercisePicker } from "@/components/ExercisePicker";
 import { DragHandle } from "@/components/DragHandle";
-import { deleteDay, reorderExercises, setDayWeekday } from "@/app/routines/actions";
+import { deleteDay, setDayWeekday } from "@/app/routines/actions";
 import { startWorkout } from "@/app/workout/actions";
 import { useT } from "@/components/LangProvider";
 import {
@@ -33,19 +33,20 @@ import {
 
 export function DayCard({
   day,
+  order,
   routineId,
   sortable = false,
 }: {
   day: RoutineDayWithExercises;
+  order: MoveProps;
   routineId: string;
   sortable?: boolean;
 }) {
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [exercises, setExercises] = useState(day.exercises);
+  const { rows: exercises, move, controls, feedback } = useOrder(day.exercises, routineId, day.id);
   const [collapsed, setCollapsed] = useState(false);
   const t = useT();
 
-  useEffect(() => setExercises(day.exercises), [day.exercises]);
   useEffect(() => {
     try {
       setCollapsed(localStorage.getItem(`daycollapse-${day.id}`) === "1");
@@ -62,14 +63,10 @@ export function DayCard({
     });
   }
 
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id: day.id, disabled: !sortable });
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: day.id,
+    disabled: !sortable,
+  });
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -83,9 +80,7 @@ export function DayCard({
     if (!over || active.id === over.id) return;
     const oldIndex = exercises.findIndex((e) => e.id === active.id);
     const newIndex = exercises.findIndex((e) => e.id === over.id);
-    const next = arrayMove(exercises, oldIndex, newIndex);
-    setExercises(next);
-    void reorderExercises(routineId, day.id, next.map((e) => e.id));
+    void move(oldIndex, newIndex);
   }
 
   return (
@@ -98,11 +93,9 @@ export function DayCard({
       }}
       className="card"
     >
-      <header className="flex items-center justify-between gap-3 border-b border-line px-4 py-4 sm:px-5">
+      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-line px-4 py-4 sm:px-5">
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-          {sortable && (
-            <DragHandle attributes={attributes} listeners={listeners} />
-          )}
+          {sortable && <DragHandle attributes={attributes} listeners={listeners} />}
           <button
             type="button"
             onClick={toggleCollapse}
@@ -140,7 +133,8 @@ export function DayCard({
             {exercises.length === 1 ? t("routine.exercise") : t("routine.exercises")}
           </span>
         </div>
-        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <MoveControls name={day.name} options={order} />
           <form action={setDayWeekday}>
             <input type="hidden" name="id" value={day.id} />
             <input type="hidden" name="routine_id" value={routineId} />
@@ -149,7 +143,7 @@ export function DayCard({
               defaultValue={day.weekday ?? ""}
               onChange={(e) => e.currentTarget.form?.requestSubmit()}
               title={t("plan.weekdayHint")}
-              className="rounded-lg border border-line bg-canvas px-1.5 py-1 text-xs text-muted focus:outline-none"
+              className="min-h-11 rounded-lg border border-line bg-canvas px-1.5 py-1 text-xs text-muted focus:outline-none"
             >
               <option value="">{t("plan.noDay")}</option>
               {WEEKDAY_KEYS.map((k, i) => (
@@ -159,16 +153,13 @@ export function DayCard({
               ))}
             </select>
           </form>
-          {exercises.length > 0 && (
+          {day.day_type !== "rest" && exercises.length > 0 && (
             <form action={startWorkout}>
               <input type="hidden" name="routine_id" value={routineId} />
               <input type="hidden" name="day_id" value={day.id} />
               <input type="hidden" name="day_name" value={day.name} />
-              <button
-                type="submit"
-                className="rounded-lg bg-emerald-500/90 px-3 py-1.5 text-sm font-semibold text-white transition hover:bg-emerald-500"
-              >
-                ▶ {t("routine.start")}
+              <button type="submit" className="btn-primary px-4 text-sm">
+                {t("routine.start")} →
               </button>
             </form>
           )}
@@ -189,49 +180,49 @@ export function DayCard({
       </header>
 
       {!collapsed && (
-      <>
-      <div>
-        {exercises.length === 0 ? (
-          <p className="px-5 py-6 text-center text-sm text-faint">
-            {t("routine.noExercises")}
-          </p>
-        ) : (
-          <DndContext
-            sensors={sensors}
-            collisionDetection={closestCenter}
-            onDragEnd={onExerciseDragEnd}
-          >
-            <SortableContext
-              items={exercises.map((e) => e.id)}
-              strategy={verticalListSortingStrategy}
-            >
-              <div className="divide-y divide-line">
-                {exercises.map((ex) => (
-                  <ExerciseRow key={ex.id} item={ex} routineId={routineId} />
-                ))}
-              </div>
-            </SortableContext>
-          </DndContext>
-        )}
-      </div>
+        <>
+          <div>
+            {exercises.length === 0 ? (
+              <p className="px-5 py-6 text-center text-sm text-faint">{t("routine.noExercises")}</p>
+            ) : (
+              <DndContext
+                sensors={sensors}
+                collisionDetection={closestCenter}
+                onDragEnd={onExerciseDragEnd}
+              >
+                <SortableContext
+                  items={exercises.map((e) => e.id)}
+                  strategy={verticalListSortingStrategy}
+                >
+                  <div className="divide-y divide-line">
+                    {feedback}
+                    {exercises.map((ex, i) => (
+                      <ExerciseRow
+                        order={controls(i)}
+                        key={ex.id}
+                        item={ex}
+                        routineId={routineId}
+                      />
+                    ))}
+                  </div>
+                </SortableContext>
+              </DndContext>
+            )}
+          </div>
 
-      <div className="px-5 py-4">
-        <button
-          onClick={() => setPickerOpen(true)}
-          className="rounded-xl border border-line px-4 py-2 text-sm font-medium text-fg transition hover:border-primary hover:text-primary"
-        >
-          {t("routine.addExercise")}
-        </button>
-      </div>
-      </>
+          <div className="px-5 py-4">
+            <button
+              onClick={() => setPickerOpen(true)}
+              className="rounded-xl border border-line px-4 py-2 text-sm font-medium text-fg transition hover:border-primary hover:text-primary"
+            >
+              {t("routine.addExercise")}
+            </button>
+          </div>
+        </>
       )}
 
       {pickerOpen && (
-        <ExercisePicker
-          dayId={day.id}
-          routineId={routineId}
-          onClose={() => setPickerOpen(false)}
-        />
+        <ExercisePicker dayId={day.id} routineId={routineId} onClose={() => setPickerOpen(false)} />
       )}
     </section>
   );

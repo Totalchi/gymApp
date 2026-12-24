@@ -16,15 +16,15 @@ export default async function TemplatesPage() {
   return (
     <>
       <Header email={user?.email} />
-      <main className="mx-auto max-w-3xl px-4 py-8">
+      <main className="mx-auto max-w-5xl px-4 py-8">
         <h1 className="mb-1 text-3xl font-bold">{t("tpl.title")}</h1>
         <p className="mb-6 text-muted">{t("tpl.subtitle")}</p>
 
-        <div className="space-y-4">
+        <div className="grid gap-4 md:grid-cols-2">
           {ROUTINE_TEMPLATES.map((tpl) => (
             <div
               key={tpl.id}
-              className="card-flat p-5"
+              className="card-flat flex flex-col p-5"
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
@@ -36,7 +36,7 @@ export default async function TemplatesPage() {
                 </span>
               </div>
 
-              <div className="mt-3 flex flex-wrap gap-1.5">
+              <div className="mt-3 flex flex-1 items-start flex-wrap gap-1.5">
                 {tpl.days.map((d, i) => (
                   <span
                     key={i}
@@ -51,7 +51,7 @@ export default async function TemplatesPage() {
                 <input type="hidden" name="template_id" value={tpl.id} />
                 <button
                   type="submit"
-                  className="btn-primary"
+                  className="btn-primary w-full"
                 >
                   {t("tpl.add")}
                 </button>

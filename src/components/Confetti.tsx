@@ -6,6 +6,7 @@ const COLORS = ["#60a5fa", "#f59e0b", "#10b981", "#fb7185", "#38bdf8", "#a78bfa"
 
 /** Korte confetti-burst + trilling. Render met `fire` om af te vuren. */
 export function Confetti({ fire }: { fire: boolean }) {
+  const [visible,setVisible]=useState(false);
   const [pieces] = useState(() =>
     Array.from({ length: 44 }, (_, i) => ({
       left: Math.random() * 100,
@@ -18,14 +19,15 @@ export function Confetti({ fire }: { fire: boolean }) {
   );
 
   useEffect(() => {
-    if (fire) {
+    if (fire && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setVisible(true);
       try {
         navigator.vibrate?.([60, 40, 90]);
       } catch {}
     }
   }, [fire]);
 
-  if (!fire) return null;
+  if (!fire || !visible) return null;
 
   return (
     <div className="pointer-events-none fixed inset-0 z-50 overflow-hidden" aria-hidden>

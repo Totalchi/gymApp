@@ -1,4 +1,5 @@
 {
+  "buildCommand": "npm run build && node scripts/verify-release.mjs",
   "crons": [
     {
       "path": "/api/cron/reminders",

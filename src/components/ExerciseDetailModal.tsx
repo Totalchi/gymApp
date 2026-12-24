@@ -1,5 +1,7 @@
 "use client";
 
+import { ExerciseGuide } from "./ExerciseGuide";
+import { Dumbbell } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useT } from "@/components/LangProvider";
@@ -9,7 +11,9 @@ import type { Exercise } from "@/lib/types";
 export function ExerciseDetailModal({
   exercise,
   onClose,
+  offline,
 }: {
+  offline?: boolean;
   exercise: Exercise;
   onClose: () => void;
 }) {
@@ -27,19 +31,13 @@ export function ExerciseDetailModal({
           <div className="grid grid-cols-2 gap-1 bg-white">
             {exercise.image_urls.slice(0, 2).map((url) => (
               <div key={url} className="relative aspect-square">
-                <Image
-                  src={url}
-                  alt={exercise.name}
-                  fill
-                  sizes="50vw"
-                  className="object-cover"
-                />
+                <Image src={url} alt={exercise.name} fill sizes="50vw" className="object-cover" />
               </div>
             ))}
           </div>
         ) : (
           <div className="flex h-32 items-center justify-center bg-surface2 text-4xl">
-            🏋️
+            <Dumbbell aria-hidden="true" size={18} className="inline-block align-text-bottom" />
           </div>
         )}
 
@@ -56,12 +54,7 @@ export function ExerciseDetailModal({
           </div>
 
           <div className="mb-4 flex flex-wrap gap-2 text-xs">
-            {[
-              exercise.equipment,
-              exercise.level,
-              exercise.mechanic,
-              ...exercise.primary_muscles,
-            ]
+            {[exercise.equipment, exercise.level, exercise.mechanic, ...exercise.primary_muscles]
               .filter(Boolean)
               .map((tag) => (
                 <span
@@ -73,32 +66,28 @@ export function ExerciseDetailModal({
               ))}
           </div>
 
-          {exercise.instructions.length > 0 ? (
-            <ol className="list-decimal space-y-2 pl-5 text-sm text-muted">
-              {exercise.instructions.map((step, i) => (
-                <li key={i}>{step}</li>
-              ))}
-            </ol>
-          ) : (
-            <p className="text-sm text-faint">{t("ex.noExplanation")}</p>
+          <ExerciseGuide exercise={exercise} />
+          {!offline && (
+            <>
+              {" "}
+              <Link
+                href={`/exercises/${exercise.id}`}
+                className="mt-5 inline-flex w-full items-center justify-center btn-primary px-4 text-sm"
+              >
+                {t("ex.viewHistory")}
+              </Link>
+              <a
+                href={`https://www.youtube.com/results?search_query=${encodeURIComponent(
+                  exercise.name + " exercise form",
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-2 inline-flex w-full items-center justify-center rounded-xl border border-line px-4 py-2.5 text-sm font-medium text-fg transition hover:border-primary hover:text-primary"
+              >
+                ▶ {t("ex.watchYoutube")}
+              </a>
+            </>
           )}
-
-          <Link
-            href={`/exercises/${exercise.id}`}
-            className="mt-5 inline-flex w-full items-center justify-center btn-primary px-4 text-sm"
-          >
-            {t("ex.viewHistory")}
-          </Link>
-          <a
-            href={`https://www.youtube.com/results?search_query=${encodeURIComponent(
-              exercise.name + " exercise form",
-            )}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-2 inline-flex w-full items-center justify-center rounded-xl border border-line px-4 py-2.5 text-sm font-medium text-fg transition hover:border-primary hover:text-primary"
-          >
-            ▶ {t("ex.watchYoutube")}
-          </a>
         </div>
       </div>
     </div>

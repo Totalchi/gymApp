@@ -35,7 +35,8 @@ export async function acceptCoach(formData: FormData) {
     .from("coach_clients")
     .update({ status: "active" })
     .eq("id", id)
-    .eq("client_id", user.id);
+    .eq("client_id", user.id)
+    .eq("status", "pending");
   revalidatePath("/coach");
 }
 

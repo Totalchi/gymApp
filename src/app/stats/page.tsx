@@ -1,8 +1,12 @@
+import { redirect } from "next/navigation";
+import { TrainingSummary } from "@/components/TrainingSummary";
+import { displayKg } from "@/lib/units";
+import { gymDay, volumeOf } from "@/lib/training";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { Header } from "@/components/Header";
 import { LineChart, type ChartPoint } from "@/components/LineChart";
-import { getT } from "@/lib/serverLang";
+import { getT, getUnit } from "@/lib/serverLang";
 
 const RANGES: { key: string; days: number | null }[] = [
   { key: "30d", days: 30 },
@@ -18,29 +22,30 @@ export default async function StatsPage({
 }) {
   const supabase = await createClient();
   const { t, lang } = await getT();
+  const unit = await getUnit();
   const loc = lang === "en" ? "en-US" : "nl-NL";
 
-  const { range = "all" } = await searchParams;
+  const params = await searchParams;
+  const range = RANGES.find((r) => r.key === params.range)?.key ?? "all";
   const rangeDays = (RANGES.find((r) => r.key === range) ?? RANGES[3]).days;
   const cutoff = rangeDays != null ? new Date(Date.now() - rangeDays * 864e5).toISOString() : null;
 
   // Server-side aggregaties (snel); val terug op client-tellen vóór migratie 0020.
-  const [
-    {
-      data: { user },
-    },
-    { data: sessionDatesRaw },
-    { data: dailyRows },
-    { data: muscleRows },
-  ] = await Promise.all([
-    supabase.auth.getUser(),
-    supabase
-      .from("workout_sessions")
-      .select("performed_at, user_id")
-      .not("completed_at", "is", null),
-    supabase.rpc("user_daily_volume"),
-    supabase.rpc("user_muscle_volume", { p_since: cutoff }),
-  ]);
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+  const [{ data: sessionDatesRaw }, { data: dailyRows }, { data: muscleRows }, { data: summary }] =
+    await Promise.all([
+      supabase
+        .from("workout_sessions")
+        .select("performed_at, user_id")
+        .eq("user_id", user?.id ?? "")
+        .not("completed_at", "is", null),
+      supabase.rpc("user_daily_volume"),
+      supabase.rpc("user_muscle_volume", { p_since: cutoff }),
+      supabase.rpc("training_summary", { p_since: cutoff }),
+    ]);
   // Alleen je EIGEN sessies (RLS laat ook gedeelde workouts van gevolgden door).
   const sessionDates = (
     (sessionDatesRaw ?? []) as { performed_at: string; user_id: string }[]
@@ -54,13 +59,14 @@ export default async function StatsPage({
   } else {
     const { data: fb } = await supabase
       .from("workout_sessions")
-      .select("performed_at, workout_sets(weight, reps)");
+      .select(
+        "performed_at, workout_sets(measurement,left_reps,right_reps,elapsed_s,distance_m,weight, reps,completed,unilateral)",
+      )
+      .eq("user_id", user?.id ?? "")
+      .not("completed_at", "is", null);
     for (const s of fb ?? []) {
-      const day = new Date(s.performed_at).toISOString().slice(0, 10);
-      let v = 0;
-      for (const set of (s.workout_sets ?? []) as { weight: number | null; reps: number | null }[]) {
-        v += (set.weight ?? 0) * (set.reps ?? 0);
-      }
+      const day = gymDay(s.performed_at);
+      const v = volumeOf(s.workout_sets);
       dayVolume[day] = (dayVolume[day] ?? 0) + v;
     }
   }
@@ -76,7 +82,7 @@ export default async function StatsPage({
   const WEEKN = 12;
   const weeks: { label: string; volume: number; count: number }[] = [];
   const weekIdx = new Map<string, number>();
-  const thisWeekStart = weekStart(new Date());
+  const thisWeekStart = weekStart(new Date(gymDay(new Date())));
   for (let i = WEEKN - 1; i >= 0; i--) {
     const d = new Date(thisWeekStart);
     d.setDate(d.getDate() - i * 7);
@@ -92,12 +98,16 @@ export default async function StatsPage({
     if (idx != null) weeks[idx].volume += vol;
   }
   for (const s of sessionDates) {
-    const idx = weekIdx.get(weekStart(new Date(s.performed_at)).toISOString().slice(0, 10));
+    const idx = weekIdx.get(
+      weekStart(new Date(gymDay(s.performed_at)))
+        .toISOString()
+        .slice(0, 10),
+    );
     if (idx != null) weeks[idx].count += 1;
   }
   const volumePoints: ChartPoint[] = weeks.map((w) => ({
     label: w.label,
-    value: Math.round(w.volume),
+    value: Math.round(displayKg(w.volume, unit)),
   }));
   const maxWeekCount = Math.max(1, ...weeks.map((w) => w.count));
   const hasWeekData = weeks.some((w) => w.count > 0);
@@ -111,15 +121,21 @@ export default async function StatsPage({
   } else {
     const { data: setRows } = await supabase
       .from("workout_sets")
-      .select("weight, reps, exercise:exercises(primary_muscles), session:workout_sessions(performed_at)");
+      .select(
+        "measurement,left_reps,right_reps,elapsed_s,distance_m,weight, reps, unilateral, exercise:exercises(primary_muscles), session:workout_sessions!inner(performed_at)",
+      )
+      .eq("session.user_id", user?.id ?? "")
+      .eq("completed", true)
+      .not("session.completed_at", "is", null);
     for (const r of (setRows ?? []) as unknown as {
       weight: number | null;
       reps: number | null;
+      unilateral: boolean;
       exercise: { primary_muscles: string[] } | null;
       session: { performed_at: string } | null;
     }[]) {
       if (cutoff && (!r.session || r.session.performed_at < cutoff)) continue;
-      const v = (r.weight ?? 0) * (r.reps ?? 0);
+      const v = volumeOf([r]);
       if (!v || !r.exercise) continue;
       for (const m of r.exercise.primary_muscles ?? []) {
         muscleVolume[m] = (muscleVolume[m] ?? 0) + v;
@@ -131,7 +147,7 @@ export default async function StatsPage({
 
   // Kalender: laatste 16 weken (start op maandag).
   const WEEKS = 16;
-  const today = new Date();
+  const today = new Date(gymDay(new Date()));
   const end = new Date(today);
   // Naar zondag van deze week toe (eind van het raster).
   end.setDate(end.getDate() + ((7 - end.getDay()) % 7));
@@ -150,12 +166,17 @@ export default async function StatsPage({
     columns.push(col);
   }
 
-  const cellColor = (v: number) => {
+  const trained = new Set([
+    ...Object.keys(dayVolume),
+    ...sessionDates.map((s) => gymDay(s.performed_at)),
+  ]);
+  const cellColor = (v: number, date: string) => {
+    if (!v && trained.has(date)) return "bg-primary/25 ring-1 ring-inset ring-primary/60";
     if (v <= 0) return "bg-surface2";
-    if (v < 2000) return "bg-emerald-900";
-    if (v < 5000) return "bg-emerald-700";
-    if (v < 9000) return "bg-emerald-500";
-    return "bg-emerald-400";
+    if (v < 2000) return "bg-primary/25";
+    if (v < 5000) return "bg-primary/45";
+    if (v < 9000) return "bg-primary/70";
+    return "bg-primary";
   };
 
   return (
@@ -172,17 +193,68 @@ export default async function StatsPage({
           </a>
         </div>
 
+        <div className="flex justify-between gap-3 mb-4 text-sm">
+          <Link href="/compare" className="min-h-11 inline-flex items-center text-primary">
+            {lang === "en" ? "Compare" : "Vergelijken"} →
+          </Link>
+          <Link href="/transfer" className="min-h-11 inline-flex items-center text-primary">
+            {lang === "en" ? "Backup and import" : "Back-up en import"} →
+          </Link>
+        </div>
+        <section className="mb-5 card-flat p-4">
+          <h2 className="font-semibold mb-3">
+            {lang === "en" ? "Your training" : "Jouw trainingen"}
+          </h2>
+          <div className="mb-4">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {RANGES.map((r) => (
+                <a
+                  key={r.key}
+                  aria-current={range === r.key ? "page" : undefined}
+                  href={`/stats?range=${r.key}`}
+                  className={`rounded-full inline-flex items-center justify-center min-h-11 px-1 text-sm font-medium ring-1 transition ${
+                    range === r.key
+                      ? "bg-primary text-primary-fg ring-primary"
+                      : "text-muted ring-line hover:bg-surface2"
+                  }`}
+                >
+                  {t(`range.${r.key}`)}
+                </a>
+              ))}
+            </div>
+          </div>
+          {summary ? (
+            <TrainingSummary data={summary} unit={unit} en={lang === "en"} />
+          ) : (
+            <p className="text-sm text-muted">
+              {lang === "en" ? "Summary unavailable." : "Overzicht tijdelijk niet beschikbaar."}
+            </p>
+          )}
+        </section>
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-surface px-4 py-2 text-sm">
+          <span className="text-muted">
+            {lang === "en"
+              ? "The charts below include warm-ups."
+              : "De grafieken hieronder tellen opwarmsets mee."}
+          </span>
+          <a
+            className="inline-flex min-h-11 items-center font-semibold text-primary"
+            href="/planning#compare"
+          >
+            {lang === "en" ? "Compare work volume" : "Werkvolume vergelijken"} →
+          </a>
+        </div>
         {/* Kalender */}
         <section className="mb-6 card-flat p-5">
           <h2 className="mb-3 font-semibold">{t("stats.calendar")}</h2>
           <div className="flex gap-1 overflow-x-auto pb-1">
             {columns.map((col, i) => (
-              <div key={i} className="flex flex-col gap-1">
+              <div key={i} className="flex flex-1 flex-col gap-1">
                 {col.map((cell) => (
                   <div
                     key={cell.date}
-                    title={`${cell.date}: ${Math.round(cell.volume).toLocaleString(loc)} kg`}
-                    className={`h-3.5 w-3.5 rounded-sm ${cellColor(cell.volume)}`}
+                    title={`${cell.date} ${trained.has(cell.date) ? (lang === "en" ? "Workout" : "Training") : ""}: ${Math.round(displayKg(cell.volume, unit)).toLocaleString(loc)} ${unit}`}
+                    className={`aspect-square w-full rounded-sm ${cellColor(cell.volume, cell.date)}`}
                   />
                 ))}
               </div>
@@ -191,10 +263,10 @@ export default async function StatsPage({
           <div className="mt-3 flex items-center gap-2 text-xs text-faint">
             <span>{t("stats.less")}</span>
             <span className="h-3 w-3 rounded-sm bg-surface2" />
-            <span className="h-3 w-3 rounded-sm bg-emerald-900" />
-            <span className="h-3 w-3 rounded-sm bg-emerald-700" />
-            <span className="h-3 w-3 rounded-sm bg-emerald-500" />
-            <span className="h-3 w-3 rounded-sm bg-emerald-400" />
+            <span className="h-3 w-3 rounded-sm bg-primary/25" />
+            <span className="h-3 w-3 rounded-sm bg-primary/45" />
+            <span className="h-3 w-3 rounded-sm bg-primary/70" />
+            <span className="h-3 w-3 rounded-sm bg-primary" />
             <span>{t("stats.more")}</span>
           </div>
         </section>
@@ -204,22 +276,23 @@ export default async function StatsPage({
           <>
             <section className="mb-6 card-flat p-5">
               <h2 className="mb-2 font-semibold">{t("stats.weeklyVolume")}</h2>
-              <LineChart points={volumePoints} unit="" />
+              <LineChart points={volumePoints} unit={unit} />
             </section>
 
             <section className="mb-6 card-flat p-5">
               <h2 className="mb-3 font-semibold">{t("stats.workoutsPerWeek")}</h2>
               <div className="flex h-28 items-end justify-between gap-1">
                 {weeks.map((w, i) => (
-                  <div key={i} className="flex flex-1 flex-col items-center justify-end gap-1">
-                    <span className="text-[10px] tabular-nums text-faint">
-                      {w.count || ""}
-                    </span>
+                  <div
+                    key={i}
+                    className="flex min-w-0 flex-1 flex-col items-center justify-end gap-1"
+                  >
+                    <span className="text-[10px] tabular-nums text-faint">{w.count || ""}</span>
                     <div
                       className="w-full rounded-t bg-primary"
                       style={{ height: `${(w.count / maxWeekCount) * 80}px` }}
                     />
-                    <span className="text-[9px] text-faint">{w.label}</span>
+                    <span className="text-[10px] text-faint">{w.label}</span>
                   </div>
                 ))}
               </div>
@@ -230,22 +303,9 @@ export default async function StatsPage({
         {/* Spiergroep-verdeling */}
         <section className="card-flat p-5">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-semibold">{t("stats.volumePerMuscle")}</h2>
-            <div className="flex flex-wrap gap-1.5">
-              {RANGES.map((r) => (
-                <Link
-                  key={r.key}
-                  href={`/stats?range=${r.key}`}
-                  className={`rounded-full px-2.5 py-1 text-xs font-medium ring-1 transition ${
-                    range === r.key
-                      ? "bg-primary text-primary-fg ring-primary"
-                      : "text-muted ring-line hover:bg-surface2"
-                  }`}
-                >
-                  {t(`range.${r.key}`)}
-                </Link>
-              ))}
-            </div>
+            <h2 className="font-semibold">
+              {t("stats.volumePerMuscle")} · {t(`range.${range}`)}
+            </h2>
           </div>
           {muscles.length === 0 ? (
             <p className="text-sm text-faint">
@@ -268,8 +328,8 @@ export default async function StatsPage({
                       style={{ width: `${Math.max(3, (vol / maxMuscle) * 100)}%` }}
                     />
                   </div>
-                  <span className="w-16 shrink-0 text-right text-xs tabular-nums text-faint">
-                    {Math.round(vol / 1000)}k
+                  <span className="w-24 shrink-0 text-right text-xs tabular-nums text-faint">
+                    {Math.round(displayKg(vol, unit)).toLocaleString(loc)} {unit}
                   </span>
                 </div>
               ))}

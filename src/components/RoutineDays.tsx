@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useOrder } from "./MoveControls";
 import {
   DndContext,
   closestCenter,
@@ -11,13 +11,12 @@ import {
   type DragEndEvent,
 } from "@dnd-kit/core";
 import {
-  arrayMove,
   SortableContext,
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { DayCard } from "@/components/DayCard";
-import { reorderDays } from "@/app/routines/actions";
+
 import type { RoutineDayWithExercises } from "@/lib/types";
 
 export function RoutineDays({
@@ -27,11 +26,7 @@ export function RoutineDays({
   days: RoutineDayWithExercises[];
   routineId: string;
 }) {
-  const [days, setDays] = useState(initialDays);
-
-  // Houd lokale volgorde in sync met server (na revalidate).
-  useEffect(() => setDays(initialDays), [initialDays]);
-
+  const { rows: days, move, controls, feedback } = useOrder(initialDays, routineId, null);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, {
@@ -44,24 +39,16 @@ export function RoutineDays({
     if (!over || active.id === over.id) return;
     const oldIndex = days.findIndex((d) => d.id === active.id);
     const newIndex = days.findIndex((d) => d.id === over.id);
-    const next = arrayMove(days, oldIndex, newIndex);
-    setDays(next);
-    void reorderDays(routineId, next.map((d) => d.id));
+    void move(oldIndex, newIndex);
   }
 
   return (
-    <DndContext
-      sensors={sensors}
-      collisionDetection={closestCenter}
-      onDragEnd={onDragEnd}
-    >
-      <SortableContext
-        items={days.map((d) => d.id)}
-        strategy={verticalListSortingStrategy}
-      >
+    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+      <SortableContext items={days.map((d) => d.id)} strategy={verticalListSortingStrategy}>
         <div className="space-y-5">
-          {days.map((day) => (
-            <DayCard key={day.id} day={day} routineId={routineId} sortable />
+          {feedback}
+          {days.map((day, i) => (
+            <DayCard order={controls(i)} key={day.id} day={day} routineId={routineId} sortable />
           ))}
         </div>
       </SortableContext>

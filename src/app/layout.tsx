@@ -1,13 +1,10 @@
+import { TestMonitor } from "@/components/FieldTest";
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
+import "@fontsource-variable/dm-sans";
+import "@fontsource/barlow-condensed/latin-700.css";
 import "./globals.css";
 import { UnitProvider } from "@/components/UnitProvider";
 
-const inter = Inter({
-  subsets: ["latin"],
-  variable: "--font-inter",
-  display: "swap",
-});
 import { LangProvider } from "@/components/LangProvider";
 import { BottomNav } from "@/components/BottomNav";
 import { AppUpdater } from "@/components/AppUpdater";
@@ -29,7 +26,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0a0c11",
+  themeColor: "#0a101b",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -38,27 +35,22 @@ export const viewport: Viewport = {
 // Zet het thema vóór de eerste paint (voorkomt flikkering).
 const themeScript = `(function(){try{var t=localStorage.getItem('theme');if(t==='light')document.documentElement.classList.add('light');}catch(e){}})();`;
 
-export default async function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  // Snel: lees voorkeuren uit cookies (geen DB-/auth-round-trip per pagina).
-  // De BottomNav verbergt zichzelf op publieke routes, dus we hoeven hier
-  // geen auth-call te doen (scheelt een netwerk-round-trip per navigatie).
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // Resolve the unit per signed-in account. Shared devices can switch users.
   const [lang, unit] = await Promise.all([getLang(), getUnit()]);
 
   return (
-    <html lang={lang} className={inter.variable}>
+    <html lang={lang} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body className="min-h-screen">
         <LangProvider lang={lang}>
           <UnitProvider unit={unit}>
-            <div className="pb-20 md:pb-0">{children}</div>
+            <div className="pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-0">{children}</div>
             <BottomNav />
             <AppUpdater />
+            <TestMonitor />
           </UnitProvider>
         </LangProvider>
       </body>

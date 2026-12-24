@@ -36,13 +36,15 @@ describe("suggestProgression", () => {
     expect(s?.weight).toBe(42.5);
   });
 
-  it("gebruikt het zwaarste werkgewicht als basis", () => {
+  it("gebruikt bij een topset het zwaarste werkgewicht als basis", () => {
     const s = suggestProgression(
       [
         { weight: 50, reps: 10 },
         { weight: 60, reps: 10 },
       ],
       target,
+      2.5,
+      "top",
     );
     expect(s).toEqual({ kind: "up", weight: 62.5, delta: 2.5 });
   });

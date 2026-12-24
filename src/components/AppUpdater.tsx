@@ -1,5 +1,8 @@
 "use client";
 
+import { usePathname } from "next/navigation";
+import { OfflineAccess } from "./OfflineAccess";
+import { RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useT } from "@/components/LangProvider";
 
@@ -9,6 +12,7 @@ import { useT } from "@/components/LangProvider";
  * geen automatische reload, zodat je nooit ingevulde sets verliest.
  */
 export function AppUpdater() {
+  const path = usePathname();
   const t = useT();
   const [updateReady, setUpdateReady] = useState(false);
 
@@ -43,19 +47,25 @@ export function AppUpdater() {
     };
   }, []);
 
-  if (!updateReady) return null;
+  if (path === "/test") return null;
+  const access = path !== "/dashboard" ? <OfflineAccess /> : null;
+  if (!updateReady || path === "/offline") return access;
 
   return (
-    <div
-      className="fixed inset-x-0 z-50 flex justify-center px-4"
-      style={{ bottom: "calc(env(safe-area-inset-bottom) + 5rem)" }}
-    >
-      <button
-        onClick={() => window.location.reload()}
-        className="btn-primary rounded-full text-sm"
+    <>
+      {access}
+      <div
+        className="fixed inset-x-0 z-50 flex justify-center px-4"
+        style={{ bottom: "calc(env(safe-area-inset-bottom) + 5rem)" }}
       >
-        🔄 {t("update.available")}
-      </button>
-    </div>
+        <button
+          onClick={() => window.location.reload()}
+          className="btn-primary rounded-full text-sm"
+        >
+          <RefreshCw aria-hidden="true" size={18} className="inline-block align-text-bottom" />{" "}
+          {t("update.available")}
+        </button>
+      </div>
+    </>
   );
 }

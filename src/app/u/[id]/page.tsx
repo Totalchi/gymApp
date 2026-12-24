@@ -1,3 +1,5 @@
+import { volumeOf } from "@/lib/training";
+import { Dumbbell } from "lucide-react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { Header } from "@/components/Header";
@@ -9,11 +11,7 @@ function nameOf(p?: { display_name: string | null; username: string | null }) {
   return p?.display_name || (p?.username ? `@${p.username}` : "Atleet");
 }
 
-export default async function ProfilePage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+export default async function ProfilePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const supabase = await createClient();
   const {
@@ -61,7 +59,9 @@ export default async function ProfilePage({
       .maybeSingle(),
     supabase
       .from("workout_sessions")
-      .select("id, day_name, performed_at, workout_sets(weight, reps, unilateral)")
+      .select(
+        "id, day_name, performed_at, workout_sets(measurement,left_reps,right_reps,elapsed_s,distance_m,weight, reps, unilateral, completed)",
+      )
       .eq("user_id", id)
       .eq("shared", true)
       .not("completed_at", "is", null)
@@ -119,23 +119,33 @@ export default async function ProfilePage({
             <p className="text-xl font-bold tabular-nums">{workoutCount ?? 0}</p>
             <p className="text-xs text-faint">{t("dash.workouts")}</p>
           </div>
-          <Link href={`/u/${id}/followers`} className="px-3 py-3 text-center transition hover:bg-surface2">
+          <Link
+            href={`/u/${id}/followers`}
+            className="px-3 py-3 text-center transition hover:bg-surface2"
+          >
             <p className="text-xl font-bold tabular-nums">{followers ?? 0}</p>
             <p className="text-xs text-faint">{t("social.followers")}</p>
           </Link>
-          <Link href={`/u/${id}/following`} className="px-3 py-3 text-center transition hover:bg-surface2">
+          <Link
+            href={`/u/${id}/following`}
+            className="px-3 py-3 text-center transition hover:bg-surface2"
+          >
             <p className="text-xl font-bold tabular-nums">{following ?? 0}</p>
             <p className="text-xs text-faint">{t("social.following")}</p>
           </Link>
         </div>
 
         {!sessions || sessions.length === 0 ? (
-          <EmptyState icon="🏋️" title={t("social.noWorkouts")} />
+          <EmptyState icon={<Dumbbell size={32} />} title={t("social.noWorkouts")} />
         ) : (
           <div className="space-y-2">
             {sessions.map((s) => {
-              const sets = (s.workout_sets ?? []) as { weight: number | null; reps: number | null; unilateral: boolean | null }[];
-              const vol = sets.reduce((n, x) => n + (x.weight ?? 0) * (x.reps ?? 0) * (x.unilateral ? 2 : 1), 0);
+              const sets = (s.workout_sets ?? []).filter((set) => set.completed) as {
+                weight: number | null;
+                reps: number | null;
+                unilateral: boolean | null;
+              }[];
+              const vol = volumeOf(sets);
               return (
                 <Link
                   key={s.id}

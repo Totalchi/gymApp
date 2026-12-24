@@ -1,75 +1,100 @@
+import { isStandard, labelFor } from "@/lib/measurement";
+import { UnitProvider } from "@/components/UnitProvider";
+import { weightRow } from "@/lib/units";
+import { redirect } from "next/navigation";
+import { ProgressPanel } from "@/components/ProgressPanel";
+import { RANGES } from "@/lib/insights";
+
+import { filterWork, summarize, type WorkRow } from "@/lib/insights";
+
+import { gymDay, shiftDay } from "@/lib/training";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { Header } from "@/components/Header";
-import { LineChart, type ChartPoint } from "@/components/LineChart";
+import { type ChartPoint } from "@/components/LineChart";
 import { estimateOneRepMax } from "@/lib/rir";
-import { getT } from "@/lib/serverLang";
-
-interface RawSet {
-  exercise_id: string;
-  exercise_name: string | null;
-  reps: number | null;
-  weight: number | null;
-  rir: number | null;
-  session: { performed_at: string } | null;
-}
-
-const RANGES: { key: string; days: number | null }[] = [
-  { key: "30d", days: 30 },
-  { key: "3m", days: 90 },
-  { key: "1y", days: 365 },
-  { key: "all", days: null },
-];
+import { getT, getUnit } from "@/lib/serverLang";
 
 export default async function ProgressPage({
   searchParams,
 }: {
-  searchParams: Promise<{ range?: string }>;
+  searchParams: Promise<{ range?: string; view?: string; lift?: string }>;
 }) {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   const { t, lang } = await getT();
+
   const loc = lang === "en" ? "en-US" : "nl-NL";
 
-  const { range = "3m" } = await searchParams;
-  const days = (RANGES.find((r) => r.key === range) ?? RANGES[1]).days;
-  const cutoff = days != null ? new Date(Date.now() - days * 864e5).toISOString() : null;
+  if (!user) redirect("/login");
+  const params = await searchParams;
 
-  const { data } = await supabase
-    .from("workout_sets")
-    .select(
-      "exercise_id, exercise_name, reps, weight, rir, session:workout_sessions(performed_at)",
-    );
-
-  const sets = (data ?? []) as unknown as RawSet[];
-
+  const { key: range, days } =
+    RANGES.find((r) => r.key === params.range) ??
+    RANGES[params.view === "coach" || params.view === "strength" ? 2 : 1];
+  const today = gymDay(new Date());
+  const since = days ? shiftDay(today, 1 - days) : null;
+  // Fetch stable pages so large histories don't stop at the API's default row limit.
+  const all: WorkRow[] = [];
+  let failed = false;
+  const size = 500;
+  for (let offset = 0; ; offset += size) {
+    let query = supabase
+      .from("workout_sets")
+      .select(
+        "exercise_id,exercise_name,reps,weight,rir,completed,set_type,unilateral,measurement,left_reps,right_reps,elapsed_s,distance_m,exercise:exercises(name,primary_muscles),session:workout_sessions!inner(id,performed_at,user_id,completed_at)",
+      )
+      .eq("session.user_id", user.id)
+      .eq("completed", true)
+      .not("session.completed_at", "is", null)
+      .neq("set_type", "warmup")
+      .order("id");
+    // Include a buffer for local midnight in Brussels. Apply exact civil dates below.
+    if (since) query = query.gte("session.performed_at", shiftDay(since, -1) + "T00:00:00Z");
+    const { data, error } = await query.range(offset, offset + size - 1);
+    if (error || !data) {
+      failed = true;
+      break;
+    }
+    all.push(...(data as unknown as WorkRow[]));
+    if (data.length < size) break;
+  }
+  const unit = await getUnit();
+  const valid = filterWork(all, user.id, since, today);
+  const variants = new Map<string, Set<string>>();
+  const names = new Map<string, string>();
+  for (const s of valid)
+    if (!isStandard(s) && s.measurement) {
+      const labels = variants.get(s.exercise_id) ?? new Set<string>();
+      labels.add(labelFor(s.measurement, lang === "en"));
+      variants.set(s.exercise_id, labels);
+      names.set(s.exercise_id, s.exercise_name || s.exercise?.name || s.exercise_id);
+    }
+  const sets = valid.filter(isStandard).map((s) => weightRow(s, unit));
+  const { regions, lifts } = summarize(sets);
   // Groepeer per oefening, en daarbinnen per dag het beste geschatte 1RM.
-  const byExercise = new Map<
-    string,
-    { name: string; perDay: Map<string, number> }
-  >();
+  const byExercise = new Map<string, { name: string; perDay: Map<string, number> }>();
 
   for (const s of sets) {
     if (!s.weight || !s.reps || !s.session) continue;
-    if (cutoff && s.session.performed_at < cutoff) continue;
+
     const e1rm = estimateOneRepMax(s.weight, s.reps, s.rir ?? 0);
     if (!e1rm) continue;
-    const day = s.session.performed_at.slice(0, 10);
-    const entry =
-      byExercise.get(s.exercise_id) ??
-      { name: s.exercise_name ?? "Oefening", perDay: new Map() };
+    const day = gymDay(s.session.performed_at);
+    const entry = byExercise.get(s.exercise_id) ?? {
+      name: s.exercise?.name || s.exercise_name || s.exercise_id,
+      perDay: new Map(),
+    };
     entry.perDay.set(day, Math.max(entry.perDay.get(day) ?? 0, e1rm));
     byExercise.set(s.exercise_id, entry);
   }
 
-  // Alleen oefeningen met minstens 2 trainingsdagen tonen, meeste data eerst.
-  const charts = [...byExercise.values()]
-    .filter((e) => e.perDay.size >= 2)
-    .sort((a, b) => b.perDay.size - a.perDay.size)
-    .slice(0, 12)
-    .map((e) => {
+  // A single day is the baseline. Show the difference only after a second day.
+  const charts = [...byExercise.entries()]
+    .sort(([, a], [, b]) => b.perDay.size - a.perDay.size)
+    .map(([id, e]) => {
       const points: ChartPoint[] = [...e.perDay.entries()]
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([day, val]) => ({
@@ -79,64 +104,71 @@ export default async function ProgressPage({
           }),
           value: Math.round(val * 10) / 10,
         }));
-      return { name: e.name, points };
+      return {
+        id,
+        name: e.name,
+        points,
+        delta: Math.round((points.at(-1)!.value - points[0].value) * 10) / 10,
+      };
     });
 
   return (
     <>
       <Header email={user?.email} />
-      <main className="mx-auto max-w-3xl px-4 py-8">
-        <div className="mb-2 flex items-center justify-between">
+      <main className="mx-auto max-w-5xl px-4 py-5">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-3xl font-bold">{t("prog.title")}</h1>
           <Link
-            href="/history"
+            href="/stats"
             className="rounded-lg border border-line px-3 py-1.5 text-sm text-fg transition hover:border-primary hover:text-primary"
           >
-            {t("nav.history")}
+            {t("nav.stats")} →
           </Link>
         </div>
-        <p className="mb-4 text-muted">{t("prog.subtitle")}</p>
-
-        {/* Tijdsbereik-filter */}
-        <div className="mb-6 flex flex-wrap gap-2">
-          {RANGES.map((r) => (
-            <Link
-              key={r.key}
-              href={`/progress?range=${r.key}`}
-              className={`rounded-full px-3 py-1.5 text-xs font-medium ring-1 transition ${
-                range === r.key
-                  ? "bg-primary text-primary-fg ring-primary"
-                  : "text-muted ring-line hover:bg-surface2"
-              }`}
-            >
-              {t(`range.${r.key}`)}
-            </Link>
-          ))}
-        </div>
-
-        {charts.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-line py-16 text-center text-faint">
-            {t("prog.empty")}
-          </div>
-        ) : (
-          <div className="space-y-5">
-            {charts.map((c) => (
-              <section
-                key={c.name}
-                className="card-flat p-5"
-              >
-                <div className="mb-2 flex items-baseline justify-between">
-                  <h2 className="font-semibold">{c.name}</h2>
-                  <span className="text-sm text-muted">
-                    {c.points[c.points.length - 1].value} kg
-                    <span className="ml-1 text-xs text-faint">(e1RM)</span>
+        <Link href="/compare" className="card-flat block mb-4 p-4 font-semibold text-primary">
+          {lang === "en"
+            ? "Compare by location, machine and technique"
+            : "Vergelijk per locatie, toestel en uitvoering"}{" "}
+          →
+        </Link>
+        {variants.size > 0 && (
+          <section className="card-flat mb-4 p-4">
+            <h2 className="mb-2 font-semibold">
+              {lang === "en" ? "Other measurements" : "Andere meetwijzen"}
+            </h2>
+            {[...variants].map(([id, labels]) => {
+              return (
+                <Link
+                  key={id}
+                  href={"/exercises/" + id}
+                  className="flex min-h-12 items-center justify-between gap-3 border-t border-line py-2 text-sm"
+                >
+                  <span>
+                    {names.get(id)}
+                    <span className="block text-xs text-muted">{[...labels].join(" · ")}</span>
                   </span>
-                </div>
-                <LineChart points={c.points} unit="" />
-              </section>
-            ))}
-          </div>
+                  <span className="text-primary">→</span>
+                </Link>
+              );
+            })}
+          </section>
         )}
+        <UnitProvider unit={unit} key={unit}>
+          <ProgressPanel
+            range={range}
+            failed={failed}
+            regions={regions}
+            lifts={lifts}
+            charts={charts}
+            total={sets.length}
+          />
+        </UnitProvider>
+        <Link
+          href="/history"
+          className="my-4 inline-flex min-h-11 items-center text-sm font-semibold text-primary"
+        >
+          {t("nav.history")} →
+        </Link>
       </main>
     </>
   );

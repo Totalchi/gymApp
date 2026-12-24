@@ -1,0 +1,22 @@
+name: Apple pilot
+on:
+  push:
+    paths: ["apple/**", ".github/workflows/apple.yml"]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: macos-15
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - run: command -v xcodegen || brew install xcodegen
+      - run: bash apple/check.sh
+      - run: bash apple/simulator.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: GymPilot-Simulator
+          path: apple/artifacts/
+          retention-days: 14
+          if-no-files-found: warn

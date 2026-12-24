@@ -1,5 +1,6 @@
 "use client";
 
+import { Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
@@ -57,7 +58,7 @@ export function ConfirmButton({
               onClick={(e) => e.stopPropagation()}
             >
               <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-danger/15 text-xl">
-                🗑️
+                <Trash2 aria-hidden="true" size={18} className="inline-block align-text-bottom"/>
               </div>
               <p className="text-[15px] font-medium leading-snug">{message}</p>
               <div className="mt-5 flex gap-2">

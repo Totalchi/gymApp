@@ -1,5 +1,6 @@
 "use client";
 
+import { Bell } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useT } from "@/components/LangProvider";
 import { savePushSubscription, removePushSubscription } from "@/app/notifications/actions";
@@ -122,7 +123,7 @@ export function EnablePushButton() {
       disabled={busy}
       className="mb-4 w-full btn-primary px-4 py-3 text-sm"
     >
-      🔔 {t("notif.enable")}
+      <Bell aria-hidden="true" size={18} className="inline-block align-text-bottom"/> {t("notif.enable")}
     </button>
   );
 }

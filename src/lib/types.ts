@@ -1,3 +1,4 @@
+import type { Measurement } from "./measurement";
 /** Soorten trainingsdagen die je aan een schema kunt toevoegen. */
 export const DAY_TYPES = [
   "push",
@@ -39,6 +40,7 @@ export const DAY_TYPE_COLORS: Record<DayType, string> = {
 };
 
 export interface Exercise {
+  alias?: string;
   id: string;
   name: string;
   category: string | null;
@@ -65,13 +67,14 @@ export interface WorkoutSession {
   completed_at: string | null;
 }
 
-export interface WorkoutSet {
+export interface WorkoutSet extends Measurement {
   id: string;
   session_id: string;
   exercise_id: string;
   exercise_name: string | null;
   set_number: number;
   reps: number | null;
+  input_unit?: "kg" | "lb" | null;
   weight: number | null;
   one_rep_max: number | null;
   rir: number | null;
@@ -120,7 +123,8 @@ export interface Comment {
 export interface Goal {
   id: string;
   user_id: string;
-  kind: "bodyweight" | "lift";
+  kind: "bodyweight" | "lift" | "weekly" | "reps" | "load_reps";
+  target_reps?: number | null;
   exercise_id: string | null;
   target: number;
   created_at: string;
@@ -134,6 +138,7 @@ export interface RoutineExercise {
   sets: number;
   reps: number;
   reps_max: number | null;
+  input_unit?: "kg" | "lb" | null;
   weight: number | null;
   one_rep_max: number | null;
   rir: number | null;
@@ -175,6 +180,7 @@ export interface BodyMetric {
   id: string;
   user_id: string;
   measured_at: string;
+  input_unit?: "kg" | "lb" | null;
   weight: number | null;
   body_fat: number | null;
   chest: number | null;
