@@ -114,6 +114,8 @@ const assert = require("node:assert/strict");
     await page.getByLabel("Oefening of set").selectOption("1");
     await page.getByLabel("Feedback", { exact: true }).fill("Controleer je startpositie");
     await tap("Feedback versturen");
+    // The typed text is also in the textarea, so wait for the confirmation itself.
+    await page.getByText("Feedback verstuurd", { exact: true }).waitFor();
     await page.getByText("Controleer je startpositie", { exact: true }).waitFor();
     await width();
     await shot("/coach");
