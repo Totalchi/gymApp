@@ -136,10 +136,10 @@ export default async function WorkoutDetailPage({ params }: { params: Promise<{ 
 
         <h1 className="text-2xl font-bold">{session.day_name ?? "Workout"}</h1>
         <p className="mb-4 text-sm text-muted">
-          {setRows.length} {t("hist.sets")} · {lang === "en" ? "Work volume" : "Werkvolume"}{" "}
-          {work.toLocaleString(loc, { maximumFractionDigits: 1 })} kg ·{" "}
-          {lang === "en" ? "Total volume" : "Totaalvolume"}{" "}
+          {setRows.length} {t("hist.sets")} ·{" "}
           {volume.toLocaleString(loc, { maximumFractionDigits: 1 })} kg
+          {work !== volume &&
+            ` (${work.toLocaleString(loc, { maximumFractionDigits: 1 })} kg ${lang === "en" ? "working" : "werkvolume"})`}
           {session.duration_seconds
             ? ` · ⏱ ${Math.round(session.duration_seconds / 60)} ${t("hist.min")}`
             : ""}

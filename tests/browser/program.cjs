@@ -93,7 +93,14 @@ const assert = require("node:assert/strict");
       .locator('form:has(input[name="day_id"][value="push"]):has(input[name="day_name"]) button')
       .first()
       .click();
+    // Er loopt al een training: eerst kiezen, nooit stilletjes een tweede.
+    await page.waitForURL(/\/start\/open/);
+    await page.getByRole("link", { name: "Verdergaan" }).waitFor();
+    await assertWidth();
+    assert.equal((await state()).discarded, null);
+    await tap("Weggooien en nieuw starten", page);
     await page.waitForURL(/\/workout\/live/);
+    assert.equal((await state()).discarded, "in.(live)");
     assert.equal(await page.locator("#weight-0-0").inputValue(), "52.5");
     assert.equal(await lift.locator('[id^="entry-"]').count(), 2);
     await page.locator("#reps-0-0").fill("14");

@@ -18,6 +18,7 @@ let linked = false;
 let coaching = false;
 // Genoeg trainingen om de historie in delen te laden (alleen voor session.cjs).
 let longHistory = false;
+let discarded = null;
 const coachLinks = [
   {
     id: "mentor",
@@ -436,7 +437,7 @@ http
         response = starter.p_id;
         break;
       case "program-state":
-        response = { program, starter, changes };
+        response = { program, starter, changes, discarded };
         break;
       case "begin_program_session": {
         const payload = JSON.parse(body);
@@ -530,6 +531,10 @@ http
         ]);
         break;
       case "workout_sessions":
+        if (req.method === "DELETE") {
+          discarded = q.get("id");
+          break;
+        }
         if (coaching && q.get("id") === "eq.completed") {
           response = rows([
             {
@@ -571,7 +576,7 @@ http
             : q.get("completed_at") === "is.null"
               ? active.completed_at
                 ? []
-                : [active]
+                : [{ ...active, workout_sets: saved }]
               : dates,
         );
         break;

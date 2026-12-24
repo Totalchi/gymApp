@@ -227,21 +227,30 @@ const assert = require("node:assert/strict");
     assert.equal(csv.length, 2502);
     assert.ok(csv.at(-1).startsWith("2026-07-15,Leg day,Barbell Bench Press,2501,normal,8,150,"));
     console.log("Search, profile, duplicate name, 2501 CSV rows and Brussels dates passed");
+    const openMenu = async (name) => {
+      const menu = page.locator("details.more-menu").filter({
+        has: page.locator('summary[aria-label="Opties · ' + name + '"]'),
+      });
+      if (!(await menu.evaluate((el) => el.open))) await menu.locator("summary").click();
+    };
     await shot("/routines/r1", "builder");
     await assertWidth();
+    await openMenu("Borst & triceps");
     await tap("Borst & triceps · Omlaag", page);
     await page.getByText(/Verplaatsen niet bevestigd/).waitFor();
     assert.match(await page.locator("main section").first().innerText(), /Borst & triceps/);
+    await openMenu("Borst & triceps");
     await tap("Borst & triceps · Omlaag", page);
     await page.getByText("Opgeslagen op plaats 2").first().waitFor();
     await page.reload({ waitUntil: "networkidle" });
     assert.match(await page.locator("main section").first().innerText(), /Rug & biceps/);
     const top = page.locator("main section").first();
+    await top.getByRole("button", { name: /^Barbell Bench Press \d/ }).click();
     await tap("Barbell Bench Press · Omlaag", top);
     await top.getByText("Opgeslagen op plaats 2").first().waitFor();
     await page.reload({ waitUntil: "networkidle" });
     assert.match(
-      await top.locator('form:has(input[name="weight"])').first().innerText(),
+      await top.locator("form:has(button[aria-expanded])").first().innerText(),
       /Incline Dumbbell Press/,
     );
     async function verifyRotation(label, next) {

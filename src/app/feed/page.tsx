@@ -152,10 +152,9 @@ export default async function FeedPage() {
                     </div>
                     <p className="mt-0.5 text-sm text-muted">
                       {sets.length} {t("hist.sets")} ·{" "}
-                      {lang === "en" ? "Work volume" : "Werkvolume"}{" "}
-                      {work.toLocaleString(loc, { maximumFractionDigits: 1 })} kg ·{" "}
-                      {lang === "en" ? "Total volume" : "Totaalvolume"}{" "}
                       {volume.toLocaleString(loc, { maximumFractionDigits: 1 })} kg
+                      {work !== volume &&
+                        ` (${work.toLocaleString(loc, { maximumFractionDigits: 1 })} kg ${lang === "en" ? "working" : "werkvolume"})`}
                       {durationMin ? ` · ⏱ ${durationMin} ${t("hist.min")}` : ""}
                     </p>
                     {exNames.length > 0 && (

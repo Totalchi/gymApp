@@ -183,6 +183,7 @@ const nl: Dict = {
   "routine.add": "Toevoegen",
   "routine.exercise": "oefening",
   "routine.exercises": "oefeningen",
+  "routine.options": "Opties",
   "routine.start": "Start",
   "routine.deleteDay": "Verwijderen",
   "routine.confirmDeleteExercise": "Deze oefening verwijderen uit het schema?",
@@ -395,8 +396,6 @@ const nl: Dict = {
   "tpl.add": "Toevoegen aan mijn schema's",
   "tpl.ownIntro": "Liever helemaal zelf samenstellen?",
   "tpl.makeOwn": "Maak je eigen schema",
-  "tpl.tip":
-    "Tip: deze schema's gebruiken oefeningen uit de bibliotheek. Werkt een oefening niet? Dan staat die nog niet in je database — draai dan de volledige oefeningen-seed.",
   // settings
   "set.title": "Instellingen",
   "set.name": "Naam",
@@ -688,6 +687,7 @@ const en: Dict = {
   "routine.add": "Add",
   "routine.exercise": "exercise",
   "routine.exercises": "exercises",
+  "routine.options": "Options",
   "routine.start": "Start",
   "routine.deleteDay": "Delete",
   "routine.confirmDeleteExercise": "Remove this exercise from the routine?",
@@ -892,8 +892,6 @@ const en: Dict = {
   "tpl.add": "Add to my routines",
   "tpl.ownIntro": "Prefer to build it entirely yourself?",
   "tpl.makeOwn": "Build your own routine",
-  "tpl.tip":
-    "Tip: these routines use exercises from the library. An exercise not working? It isn't in your database yet — run the full exercise seed.",
   "set.title": "Settings",
   "set.name": "Name",
   "set.namePh": "Your name",

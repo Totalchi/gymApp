@@ -67,6 +67,62 @@ function offline() {
   );
 }
 
+// Only for the screens you need in the gym, and never when the user chose to wait.
+const PATIENCE = 6000;
+async function navigate(request, url) {
+  const session = url.pathname.match(/^\/workout\/([a-z0-9-]+)$/i)?.[1];
+  const network = fetch(request);
+  const shell = () => caches.match("/offline", { cacheName: STATIC_CACHE, ignoreVary: true });
+  const local = (slow) => {
+    const query = new URLSearchParams();
+    if (session) query.set("resume", session);
+    if (slow) query.set("slow", "1");
+    return Response.redirect(url.origin + "/offline" + (query.size ? "?" + query : ""), 302);
+  };
+  try {
+    if ((!session && url.pathname !== "/dashboard") || url.searchParams.has("wait"))
+      return await network;
+    let timer;
+    const late = new Promise((resolve) => (timer = setTimeout(resolve, PATIENCE)));
+    const response = await Promise.race([network, late]);
+    clearTimeout(timer);
+    if (response) return response;
+    if (!(await shell()) || !(await downloaded())) return await network;
+    network.catch(() => {});
+    return local(true);
+  } catch {
+    return (await shell()) ? local(false) : offline();
+  }
+}
+
+// Without a downloaded plan the offline page has nothing to offer; keep waiting instead.
+// Never create the database here: its tables belong to the app.
+function downloaded() {
+  return new Promise((resolve) => {
+    const req = indexedDB.open("gym-training");
+    req.onupgradeneeded = () => req.transaction.abort();
+    req.onerror = () => resolve(false);
+    req.onblocked = () => resolve(false);
+    req.onsuccess = () => {
+      const db = req.result;
+      try {
+        const count = db.transaction("kits", "readonly").objectStore("kits").count();
+        count.onsuccess = () => {
+          db.close();
+          resolve(count.result > 0);
+        };
+        count.onerror = () => {
+          db.close();
+          resolve(false);
+        };
+      } catch {
+        db.close();
+        resolve(false);
+      }
+    };
+  });
+}
+
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET") return;
@@ -96,17 +152,7 @@ self.addEventListener("fetch", (event) => {
     request.mode === "navigate" &&
     !/^\/(api|auth|login|forgot|register|reset)(\/|$)/.test(url.pathname)
   ) {
-    event.respondWith(
-      fetch(request).catch(async () => {
-        if (!(await caches.match("/offline", { cacheName: STATIC_CACHE, ignoreVary: true })))
-          return offline();
-        const session = url.pathname.match(/^\/workout\/([a-z0-9-]+)$/i)?.[1];
-        return Response.redirect(
-          url.origin + "/offline" + (session ? "?resume=" + session : ""),
-          302,
-        );
-      }),
-    );
+    event.respondWith(navigate(request, url));
   }
 });
 

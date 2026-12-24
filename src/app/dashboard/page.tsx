@@ -23,6 +23,7 @@ import {
 } from "@/app/routines/actions";
 import { startWorkout, startEmptyWorkout, repeatWorkout } from "@/app/workout/actions";
 import { StartRoutineButton } from "@/components/StartRoutineButton";
+import { MoreMenu } from "@/components/MoreMenu";
 import { ConfirmButton } from "@/components/ConfirmButton";
 import { DAY_TYPE_LABELS, type DayType } from "@/lib/types";
 
@@ -54,8 +55,57 @@ function RoutineCard({
 }) {
   const dayTypes = [...new Set(r.routine_days.map((d) => d.day_type))];
   return (
-    <div className="group relative flex flex-col card p-5 transition hover:-translate-y-0.5 hover:border-primary/40">
-      <Link href={`/routines/${r.id}`} className="flex-1">
+    <div className="group relative flex flex-col card p-5 transition hover:border-primary/40">
+      <div className="absolute right-2 top-2">
+        <MoreMenu label={t("routine.options") + " · " + r.name}>
+          <form action={duplicateRoutine}>
+            <input type="hidden" name="id" value={r.id} />
+            <button
+              type="submit"
+              className="min-h-11 w-full rounded-lg px-3 text-left text-sm hover:bg-surface2"
+            >
+              {t("dash.duplicate")}
+            </button>
+          </form>
+          {folders.length > 0 && (
+            <form action={setRoutineFolder} className="flex items-center gap-1 px-1">
+              <input type="hidden" name="routine_id" value={r.id} />
+              <select
+                name="folder_id"
+                aria-label={t("dash.folderPh")}
+                defaultValue={r.folder_id ?? ""}
+                className="min-h-11 min-w-0 flex-1 rounded-lg border border-line bg-canvas px-2 text-sm"
+              >
+                <option value="">{t("dash.withoutFolder")}</option>
+                {folders.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="submit"
+                aria-label={t("common.save")}
+                className="grid size-11 place-items-center rounded-lg text-primary hover:bg-surface2"
+              >
+                ✓
+              </button>
+            </form>
+          )}
+          <form action={deleteRoutine}>
+            <input type="hidden" name="id" value={r.id} />
+            <ConfirmButton
+              message={t("confirm.routine")}
+              confirmLabel={t("common.delete")}
+              cancelLabel={t("common.cancel")}
+              className="min-h-11 w-full rounded-lg px-3 text-left text-sm text-danger hover:bg-surface2"
+            >
+              {t("common.delete")}
+            </ConfirmButton>
+          </form>
+        </MoreMenu>
+      </div>
+      <Link href={`/routines/${r.id}`} className="flex-1 pr-9">
         {r.assigned_by && (
           <span className="mb-1 inline-block rounded-full bg-primary/15 px-2 py-0.5 text-[11px] font-medium text-primary ring-1 ring-primary/30">
             <GraduationCap
@@ -86,46 +136,6 @@ function RoutineCard({
 
       <div className="mt-4">
         <StartRoutineButton routineId={r.id} days={r.routine_days} />
-      </div>
-
-      <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-line pt-3 text-xs">
-        <form action={duplicateRoutine}>
-          <input type="hidden" name="id" value={r.id} />
-          <button type="submit" className="text-muted transition hover:text-primary">
-            {t("dash.duplicate")}
-          </button>
-        </form>
-        {folders.length > 0 && (
-          <form action={setRoutineFolder} className="flex items-center gap-1">
-            <input type="hidden" name="routine_id" value={r.id} />
-            <select
-              name="folder_id"
-              defaultValue={r.folder_id ?? ""}
-              className="rounded-md border border-line bg-canvas px-1.5 py-1 text-xs text-muted focus:outline-none"
-            >
-              <option value="">{t("dash.withoutFolder")}</option>
-              {folders.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.name}
-                </option>
-              ))}
-            </select>
-            <button type="submit" className="text-muted transition hover:text-primary">
-              ↦
-            </button>
-          </form>
-        )}
-        <form action={deleteRoutine} className="ml-auto">
-          <input type="hidden" name="id" value={r.id} />
-          <ConfirmButton
-            message={t("confirm.routine")}
-            confirmLabel={t("common.delete")}
-            cancelLabel={t("common.cancel")}
-            className="text-faint transition hover:text-danger"
-          >
-            {t("common.delete")}
-          </ConfirmButton>
-        </form>
       </div>
     </div>
   );
