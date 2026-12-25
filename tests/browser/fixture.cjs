@@ -312,7 +312,7 @@ http
           const item = JSON.parse(body);
           tips.push({
             ...item,
-            id: "new",
+            id: "new-" + tips.length,
             exercise_name: "Bench",
             created_at: new Date().toISOString(),
             seen: false,

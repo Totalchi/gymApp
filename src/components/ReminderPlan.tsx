@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRefresh } from "@/lib/useRefresh";
 import { BellRing } from "lucide-react";
 import { openDb } from "@/lib/supabase/lazy";
 
@@ -22,7 +22,7 @@ export function ReminderPlan({
   initial: Plan | null;
   uid: string;
 }) {
-  const router = useRouter();
+  const refreshPage = useRefresh();
   const [p, set] = useState<Plan>(
     initial ?? {
       enabled: true,
@@ -95,7 +95,7 @@ export function ReminderPlan({
               .throwOnError();
             save(data);
             status("ok");
-            router.refresh();
+            refreshPage();
           } catch {
             status("error");
           }

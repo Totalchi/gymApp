@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRefresh } from "@/lib/useRefresh";
 import { gymDay } from "@/lib/training";
 import { displayKg, type WeightUnit } from "@/lib/units";
 import { openDb } from "@/lib/supabase/lazy";
@@ -58,7 +58,7 @@ export function AssignmentChanges({
   unit: WeightUnit;
   coach?: boolean;
 }) {
-  const router = useRouter();
+  const refreshPage = useRefresh();
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(false);
   const unread = data.filter((d) => !d.seen);
@@ -79,7 +79,7 @@ export function AssignmentChanges({
       .catch(() => true);
     setBusy(false);
     setError(failed);
-    if (!failed) router.refresh();
+    if (!failed) refreshPage();
   }
   return (
     <details className="card-flat p-4 mb-4 text-left" open={!coach && !!unread.length}>

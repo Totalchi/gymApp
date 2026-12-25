@@ -9,7 +9,7 @@ import { validProgram, weekIndex, type Program, type Week } from "@/lib/program"
 import { saveProgram } from "@/app/routines/programActions";
 import { prepare } from "@/lib/device";
 import type { RoutineDayWithExercises } from "@/lib/types";
-import { useRouter } from "next/navigation";
+import { useRefresh } from "@/lib/useRefresh";
 
 export function ProgramEditor({
   routine,
@@ -24,7 +24,7 @@ export function ProgramEditor({
 }) {
   const en = useLang() === "en",
     unit = useUnit(),
-    router = useRouter();
+    refreshPage = useRefresh();
   const [start, setStart] = useState(program?.start_day ?? trainingWeek(today)[0]);
   const entries = days.flatMap((d) => d.exercises);
   const [weeks, setWeeks] = useState<Week[]>(
@@ -76,7 +76,7 @@ export function ProgramEditor({
       setRevision(rev);
       setUndo(null);
       setMessage(en ? "Program saved" : "Programma opgeslagen");
-      router.refresh();
+      refreshPage();
       try {
         await prepare(true);
       } catch {

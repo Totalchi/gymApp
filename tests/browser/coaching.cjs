@@ -111,38 +111,12 @@ const assert = require("node:assert/strict");
     );
     await page.getByText("Controleer mijn techniek").click();
     await page.waitForURL(/coach\/review\/completed/);
-    const network = [];
-    const note = (kind) => (r) => {
-      const status = kind === "response" ? r.status() : r.method();
-      if (/coach/.test(r.url())) network.push([Date.now(), kind, status, r.url()].join(" "));
-    };
-    const refreshed = [];
-    page.on("response", async (r) => {
-      if (/_rsc/.test(r.url())) refreshed.push(await r.text().catch(String));
-    });
-    for (const kind of ["request", "response", "requestfailed"]) page.on(kind, note(kind));
     await page.getByLabel("Oefening of set").selectOption("1");
     await page.getByLabel("Feedback", { exact: true }).fill("Controleer je startpositie");
     await tap("Feedback versturen");
     // The typed text is also in the textarea, so wait for the confirmation itself.
     await page.getByText("Feedback verstuurd", { exact: true }).waitFor();
-    await page
-      .getByText("Controleer je startpositie", { exact: true })
-      .waitFor()
-      .catch(async (err) => {
-        const stored = await fetch(
-          "http://127.0.0.1:55321/rest/v1/coach_feedback?session_id=eq.completed",
-        ).then((r) => r.text());
-        const has = () => page.getByText("Controleer je startpositie", { exact: true }).count();
-        console.log(network.join("\n"), "\nstored", stored, "\nshown", await has());
-        console.log(
-          "refresh",
-          refreshed.map((b) => b.includes("Controleer je startpositie")),
-        );
-        await page.reload({ waitUntil: "networkidle" });
-        console.log("after reload", await has());
-        throw err;
-      });
+    await page.getByText("Controleer je startpositie", { exact: true }).waitFor();
     await width();
     await shot("/coach");
     await page.getByText(/Feedback nog niet gelezen/).waitFor();
