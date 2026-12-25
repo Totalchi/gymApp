@@ -1,7 +1,7 @@
 "use client";
 import { ClipPreview } from "./ClipPreview";
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRefresh } from "@/lib/useRefresh";
 import { Check, ChevronDown, LockKeyhole, MessageCircle } from "lucide-react";
 import { openDb } from "@/lib/supabase/lazy";
 import {
@@ -25,7 +25,7 @@ export type ExerciseRef = Measured & {
   set_number: number;
 };
 function useWrite(en: boolean, refresh = true) {
-  const router = useRouter();
+  const refreshPage = useRefresh();
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   async function run(task: () => Promise<void>) {
@@ -34,7 +34,7 @@ function useWrite(en: boolean, refresh = true) {
     setError("");
     try {
       await task();
-      if (refresh) router.refresh();
+      if (refresh) refreshPage();
     } catch {
       setError(
         en

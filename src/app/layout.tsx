@@ -4,6 +4,7 @@ import "@fontsource-variable/dm-sans";
 import "@fontsource/barlow-condensed/latin-700.css";
 import "./globals.css";
 import { UnitProvider } from "@/components/UnitProvider";
+import { NavigationNudge } from "@/components/NavigationNudge";
 
 import { LangProvider } from "@/components/LangProvider";
 import { BottomNav } from "@/components/BottomNav";
@@ -50,6 +51,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <div className="pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-0">{children}</div>
             <BottomNav />
             <AppUpdater />
+            <NavigationNudge />
             <TestMonitor />
           </UnitProvider>
         </LangProvider>

@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRefresh } from "@/lib/useRefresh";
 import { openDb } from "@/lib/supabase/lazy";
 
 export function RotationControl({
@@ -14,7 +14,7 @@ export function RotationControl({
   initial: boolean;
   en: boolean;
 }) {
-  const router = useRouter();
+  const refreshPage = useRefresh();
   const [rotate, setRotate] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -34,7 +34,7 @@ export function RotationControl({
         .throwOnError();
       if (data?.rotate_days !== !rotate) throw Error("Mode not confirmed");
       setRotate(data.rotate_days);
-      router.refresh();
+      refreshPage();
     } catch {
       setFailed(true);
     } finally {

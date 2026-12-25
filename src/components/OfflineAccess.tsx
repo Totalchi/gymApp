@@ -1,13 +1,14 @@
 "use client";
 import { useEffect, useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
+import { useRefresh } from "@/lib/useRefresh";
 import { Cloud, CloudOff, ChevronRight, RefreshCw } from "lucide-react";
 import { useLang } from "./LangProvider";
 import { changed, drain, drafts, kitForDevice, notify, owner, prepare, queued } from "@/lib/device";
 
 export function OfflineAccess() {
   const path = usePathname(),
-    router = useRouter(),
+    refreshPage = useRefresh(),
     en = useLang() === "en";
   const [state, setState] = useState({
     ready: false,
@@ -59,7 +60,7 @@ export function OfflineAccess() {
       setSuccess(true);
       clearTimeout(timeout);
       timeout = window.setTimeout(() => setSuccess(false), 5000);
-      if (dashboard || path === "/history" || path === "/progress") router.refresh();
+      if (dashboard || path === "/history" || path === "/progress") refreshPage();
     }
     function message(e: MessageEvent) {
       if (e.data?.type === "training-synced") {
@@ -134,7 +135,7 @@ export function OfflineAccess() {
       navigator.serviceWorker?.removeEventListener("message", message);
       navigator.serviceWorker?.removeEventListener("controllerchange", read);
     };
-  }, [path, dashboard, router]);
+  }, [path, dashboard, refreshPage]);
   if (
     path === "/offline" ||
     path.startsWith("/workout/") ||
